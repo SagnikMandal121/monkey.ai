@@ -1,0 +1,15 @@
+appId: ai.monkey.desktop
+productName: monkey.ai
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+win:
+  target:
+    - nsis
