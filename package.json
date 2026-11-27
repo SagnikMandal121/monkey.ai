@@ -1,0 +1,32 @@
+{
+  "name": "monkey-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "monkey.ai — Wispr Flow for Hinglish and Indian-accent English",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "cli": "tsx packages/core/src/cli.ts",
+    "eval": "tsx packages/core/src/eval/run.ts",
+    "test": "vitest run",
+    "build:core": "tsc -p packages/core/tsconfig.json",
+    "build:api": "tsc -p services/api/tsconfig.json",
+    "build:desktop": "npm run build -w @monkey/desktop",
+    "build": "npm run build:core && npm run build:api && npm run build:desktop",
+    "typecheck": "npm run build:core && tsc -p packages/core/tsconfig.json --noEmit && tsc -p services/api/tsconfig.json --noEmit && tsc -p apps/desktop/tsconfig.main.json --noEmit && tsc -p apps/desktop/tsconfig.renderer.json --noEmit",
+    "dev:api": "tsx watch services/api/src/server.ts",
+    "dev:desktop": "npm run dev -w @monkey/desktop"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

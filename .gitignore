@@ -1,0 +1,14 @@
+node_modules/
+.env
+dist/
+dist-electron/
+out/
+release/
+coverage/
+*.tsbuildinfo
+*.log
+*.wav
+*.webm
+*.mp3
+.commandcode/
+.DS_Store
