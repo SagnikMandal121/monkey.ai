@@ -1,0 +1,32 @@
+export interface ApiConfig {
+  port: number;
+  host: string;
+  jwtSecret: string;
+  freeMinutes: number;
+  maxAudioBytes: number;
+  rateLimitWindowMs: number;
+  rateLimitMax: number;
+  tokenTtlSeconds: number;
+}
+
+function num(name: string, def: number): number {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v >= 0 ? v : def;
+}
+
+export function getApiConfig(): ApiConfig {
+  const jwtSecret = process.env.JWT_SECRET || 'dev-secret-change-me';
+  if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET must be set in production.');
+  }
+  return {
+    port: num('PORT', 8080),
+    host: process.env.HOST || '0.0.0.0',
+    jwtSecret,
+    freeMinutes: num('FREE_MINUTES', 60),
+    maxAudioBytes: num('MAX_AUDIO_BYTES', 10_000_000),
+    rateLimitWindowMs: num('RATE_LIMIT_WINDOW_MS', 60_000),
+    rateLimitMax: num('RATE_LIMIT_MAX', 120),
+    tokenTtlSeconds: num('TOKEN_TTL_SECONDS', 60 * 60 * 24 * 30),
+  };
+}

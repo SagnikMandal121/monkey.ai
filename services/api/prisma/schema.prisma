@@ -1,0 +1,55 @@
+// Data model for the production Postgres store (P2 documents it; wire-up in P4).
+// The in-memory store mirrors these entities for tests/dev.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+
+  devices      Device[]
+  usage        UsageEvent[]
+  subscription Subscription?
+}
+
+model Device {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UsageEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  seconds   Float
+  provider  String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Subscription {
+  userId             String   @id
+  plan               String   @default("free")
+  status             String   @default("active")
+  minutesIncluded    Int      @default(60)
+  currentPeriodStart DateTime @default(now())
+  currentPeriodEnd   DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

@@ -1,0 +1,86 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { authenticate } from '../auth/middleware';
+import { ApiError, unauthorized } from '../errors';
+import type { Deps } from './deps';
+
+const Checkout = z.object({ email: z.string().email() });
+
+function billingPage(priceInr: number, minutesIncluded: number): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>monkey.ai — Upgrade</title>
+<style>
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0f0f11;color:#f4f4f5;display:flex;align-items:center;justify-content:center;min-height:100vh}
+  .card{background:#1a1a1e;border:1px solid #2a2a30;border-radius:16px;padding:28px 30px;max-width:380px;width:90%}
+  h1{font-size:20px;margin:0 0 6px} p{color:#a1a1aa;font-size:13px;margin:0 0 16px}
+  .price{font-size:34px;font-weight:700;margin:8px 0 2px} .price span{font-size:14px;color:#a1a1aa;font-weight:400}
+  input{width:100%;box-sizing:border-box;background:#0c0c0e;border:1px solid #2a2a30;color:#f4f4f5;border-radius:9px;padding:10px;font-size:14px;margin-bottom:12px}
+  button{width:100%;background:#f43f5e;color:#fff;border:0;border-radius:9px;padding:12px;font-size:14px;font-weight:600;cursor:pointer}
+  .muted{font-size:12px;color:#71717a;margin-top:12px}
+</style></head><body>
+<div class="card">
+  <h1>Upgrade to monkey.ai Pro</h1>
+  <p>Unlimited Hinglish dictation, pasted anywhere you type.</p>
+  <div class="price">&#8377;${priceInr}<span> / month · up to ${minutesIncluded} minutes</span></div>
+  <input id="email" type="email" placeholder="you@email.com"/>
+  <button onclick="go()">Subscribe with Razorpay</button>
+  <div class="muted">Secure checkout via Razorpay. Cancel anytime.</div>
+</div>
+<script>
+async function go(){
+  var email=(document.getElementById('email').value||'').trim();
+  if(!email.includes('@')){alert('Enter your email');return;}
+  var r=await fetch('/v1/billing/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:email})});
+  var d=await r.json();
+  if(d.shortUrl){location.href=d.shortUrl;} else {alert((d.error&&d.error.message)||'Could not start checkout');}
+}
+</script>
+</body></html>`;
+}
+
+export async function registerBilling(app: FastifyInstance, deps: Deps): Promise<void> {
+  const { store, config, billing } = deps;
+  const preHandler = authenticate(store, config);
+
+  app.get('/v1/billing/plans', async () => ({
+    priceInr: billing.priceInr,
+    minutesIncluded: billing.minutesIncluded,
+    currency: 'INR',
+    configured: billing.isConfigured(),
+  }));
+
+  // Authenticated (desktop app): start a subscription for the signed-in user.
+  app.post('/v1/billing/subscribe', { preHandler }, async (req) => {
+    const auth = req.auth!;
+    const user = await store.getUser(auth.userId);
+    if (!user) throw unauthorized();
+    if (!billing.isConfigured()) {
+      throw new ApiError(503, 'billing_not_configured', 'Billing is not configured.');
+    }
+    return billing.createSubscription(user.email);
+  });
+
+  // Public (web page): start a hosted checkout for an email.
+  app.post('/v1/billing/checkout', async (req) => {
+    const body = Checkout.parse(req.body);
+    if (!billing.isConfigured()) {
+      throw new ApiError(503, 'billing_not_configured', 'Billing is not configured.');
+    }
+    return billing.createSubscription(body.email);
+  });
+
+  app.post('/v1/webhooks/razorpay', async (req) => {
+    const sig = (req.headers['x-razorpay-signature'] as string | undefined) ?? null;
+    const raw = (req as any).rawBody ?? '';
+    if (!billing.verifyWebhook(raw, sig)) {
+      throw new ApiError(400, 'invalid_signature', 'Invalid webhook signature.');
+    }
+    await billing.applyEvent(req.body, store);
+    return { received: true };
+  });
+
+  app.get('/billing', async (_req, reply) => {
+    reply.type('text/html').send(billingPage(billing.priceInr, billing.minutesIncluded));
+  });
+}

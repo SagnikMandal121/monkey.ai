@@ -1,0 +1,38 @@
+# @monkey/api
+
+Fastify service that proxies transcription (Sarvam Dictate via `@monkey/core`), meters usage, and enforces a fair-use cap. The desktop app talks only to this API — provider keys never leave the server.
+
+## Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/v1/health` | — | liveness |
+| POST | `/v1/auth/device` | — | issue a device token for an email (P2; magic-link in P4) |
+| GET | `/v1/me` | Bearer | profile + entitlement + usage |
+| GET | `/v1/usage` | Bearer | current-period minutes used/included |
+| POST | `/v1/transcribe` | Bearer | multipart audio → `{ raw, cleaned, usage }` |
+
+`POST /v1/transcribe` accepts `multipart/form-data` with a `file` part plus optional fields: `mode`, `style`, `dictionary`, `instruction`, `language_code`.
+
+Error contract: `{ "error": { "code", "message", "details?" } }`.
+
+## Run
+
+```bash
+npm install                     # from repo root
+npm run dev:api                 # tsx watch, in-memory store
+# or
+npm run build && node services/api/dist/server.js
+```
+
+Env: `PORT`, `HOST`, `JWT_SECRET` (required in production), `FREE_MINUTES`, `MAX_AUDIO_BYTES`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `TOKEN_TTL_SECONDS`.
+
+## Tests
+
+```bash
+npm test        # from repo root — runs app.test.ts + token.test.ts via app.inject
+```
+
+## Storage
+
+P2 runs on an in-memory `Store` (tests/dev). The production Postgres model is in `prisma/schema.prisma`; implement a `Store` backed by Prisma and pass it into `buildApp({ store })` in P4 alongside billing.

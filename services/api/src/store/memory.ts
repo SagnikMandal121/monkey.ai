@@ -1,0 +1,62 @@
+import { randomUUID } from 'node:crypto';
+import type { Device, Store, Subscription, UsageEvent, User } from './types';
+
+/** In-memory store for tests and local dev. Swap for Postgres in production. */
+export class MemoryStore implements Store {
+  private users = new Map<string, User>();
+  private emailIndex = new Map<string, string>();
+  private devices = new Map<string, Device>();
+  private usage: UsageEvent[] = [];
+  private subs = new Map<string, Subscription>();
+
+  async upsertUserByEmail(email: string): Promise<User> {
+    const existingId = this.emailIndex.get(email);
+    if (existingId) return this.users.get(existingId)!;
+    const user: User = { id: randomUUID(), email, createdAt: new Date() };
+    this.users.set(user.id, user);
+    this.emailIndex.set(email, user.id);
+    return user;
+  }
+
+  async getUser(id: string): Promise<User | undefined> {
+    return this.users.get(id);
+  }
+
+  async createDevice(userId: string, name: string): Promise<Device> {
+    const device: Device = { id: randomUUID(), userId, name, createdAt: new Date() };
+    this.devices.set(device.id, device);
+    return device;
+  }
+
+  async getDevice(id: string): Promise<Device | undefined> {
+    return this.devices.get(id);
+  }
+
+  async recordUsage(userId: string, seconds: number, provider: string): Promise<UsageEvent> {
+    const event: UsageEvent = {
+      id: randomUUID(),
+      userId,
+      seconds,
+      provider,
+      createdAt: new Date(),
+    };
+    this.usage.push(event);
+    return event;
+  }
+
+  async sumUsageSecondsSince(userId: string, since: Date): Promise<number> {
+    let total = 0;
+    for (const e of this.usage) {
+      if (e.userId === userId && e.createdAt.getTime() >= since.getTime()) total += e.seconds;
+    }
+    return total;
+  }
+
+  async getSubscription(userId: string): Promise<Subscription | undefined> {
+    return this.subs.get(userId);
+  }
+
+  async setSubscription(sub: Subscription): Promise<void> {
+    this.subs.set(sub.userId, sub);
+  }
+}
