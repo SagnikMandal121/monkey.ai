@@ -1,0 +1,7 @@
+[
+  {
+    "audio": "tests/eval/clips/sample1.wav",
+    "reference_raw": "um kal main office jaunga client se milne",
+    "reference_cleaned": "I will go to the main office tomorrow to meet the client."
+  }
+]
