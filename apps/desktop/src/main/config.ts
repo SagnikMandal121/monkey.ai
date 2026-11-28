@@ -11,6 +11,7 @@ interface Stored {
   style: string;
   dictionary: string;
   hotkey: string;
+  telemetry: boolean;
 }
 
 const DEFAULTS: Stored = {
@@ -19,6 +20,7 @@ const DEFAULTS: Stored = {
   style: 'default',
   dictionary: '',
   hotkey: 'CommandOrControl+Shift+Space',
+  telemetry: false,
 };
 
 let cache: Stored | null = null;
@@ -83,6 +85,7 @@ export function getPublic(): PublicConfig {
     style: c.style,
     dictionary: c.dictionary,
     hotkey: c.hotkey,
+    telemetry: c.telemetry,
   };
 }
 
@@ -93,6 +96,7 @@ export function update(partial: Partial<PublicConfig>): PublicConfig {
   if (partial.style !== undefined) c.style = partial.style;
   if (partial.dictionary !== undefined) c.dictionary = partial.dictionary;
   if (partial.hotkey !== undefined) c.hotkey = partial.hotkey;
+  if (partial.telemetry !== undefined) c.telemetry = partial.telemetry;
   save();
   return getPublic();
 }

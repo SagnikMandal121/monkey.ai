@@ -2,6 +2,8 @@
   "name": "@monkey/desktop",
   "version": "0.1.0",
   "private": true,
+  "description": "monkey.ai — Hinglish dictation app",
+  "author": "Sagnik Mandal",
   "main": "dist-electron/main/main.js",
   "scripts": {
     "build:main": "tsc -p tsconfig.main.json",
@@ -10,9 +12,14 @@
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "start": "electron .",
     "dev": "npm run build && electron .",
-    "dist": "npm run build && electron-builder"
+    "dist": "npm run build && electron-builder",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "release": "npm run build && electron-builder --publish always"
   },
   "dependencies": {
+    "@sentry/electron": "^5.6.0",
+    "electron-updater": "^6.3.9",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -20,7 +27,7 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
-    "electron": "^31.3.0",
+    "electron": "31.7.7",
     "electron-builder": "^24.13.3",
     "vite": "^5.3.5"
   }

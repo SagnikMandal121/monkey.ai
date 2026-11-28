@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, clipboard, screen } from 'electron';
+import { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, clipboard, screen, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +6,8 @@ import { execFile } from 'node:child_process';
 import { ApiClient } from './api';
 import { pasteText } from './paste';
 import { getStored, getPublic, update, setToken, getToken, setEmail } from './config';
+import { initUpdater, checkForUpdates, installUpdate } from './updater';
+import { initCrashReporting } from './crash';
 import type { RecordingState, RecordingOptions } from '../shared/ipc';
 
 let settingsWin: BrowserWindow | null = null;
@@ -143,6 +145,16 @@ function registerHotkey(): void {
   if (settingsWin) settingsWin.webContents.send('config:changed');
 }
 
+function ensureAccessibility(): void {
+  if (process.platform !== 'darwin') return;
+  try {
+    // Prompts (once) for Accessibility permission, required to paste via osascript.
+    systemPreferences.isTrustedAccessibilityClient(true);
+  } catch {
+    /* ignore */
+  }
+}
+
 const pasteRuntime = {
   platform: process.platform,
   writeClipboard: async (text: string) => clipboard.writeText(text),
@@ -210,6 +222,16 @@ function registerIpc(): void {
     }
   });
 
+  ipcMain.handle('app:info', () => ({
+    version: app.getVersion(),
+    platform: process.platform,
+    packaged: app.isPackaged,
+  }));
+  ipcMain.handle('update:check', async () => {
+    await checkForUpdates();
+  });
+  ipcMain.on('update:install', () => installUpdate());
+
   ipcMain.on('overlay:state', (_e, state: RecordingState) => setOverlay(state));
 }
 
@@ -221,6 +243,7 @@ function createTray(): void {
       Menu.buildFromTemplate([
         { label: 'Settings', click: () => settingsWin?.show() },
         { label: 'Toggle dictation', click: toggleRecording },
+        { label: 'Check for updates', click: () => checkForUpdates() },
         { type: 'separator' },
         {
           label: 'Quit',
@@ -242,6 +265,9 @@ app.whenReady().then(() => {
   createOverlayWindow();
   createTray();
   registerHotkey();
+  initCrashReporting(getStored().telemetry);
+  initUpdater(() => settingsWin);
+  ensureAccessibility();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createSettingsWindow();

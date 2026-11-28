@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { MonkeyBridge, RecordingOptions, RecordingState } from '../shared/ipc';
+import type { MonkeyBridge, RecordingOptions, RecordingState, UpdateStatus } from '../shared/ipc';
 
 const bridge: MonkeyBridge = {
   getConfig: () => ipcRenderer.invoke('config:get'),
@@ -17,6 +17,12 @@ const bridge: MonkeyBridge = {
     ipcRenderer.on('config:changed', () => cb());
   },
   setState: (state: RecordingState) => ipcRenderer.send('overlay:state', state),
+  getAppInfo: () => ipcRenderer.invoke('app:info'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  onUpdateStatus: (cb: (status: UpdateStatus) => void) => {
+    ipcRenderer.on('update:status', (_e, status: UpdateStatus) => cb(status));
+  },
 };
 
 contextBridge.exposeInMainWorld('monkey', bridge);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PublicConfig, RecordingState } from '../shared/ipc';
+import type { AppInfo, PublicConfig, RecordingState, UpdateStatus } from '../shared/ipc';
 import { startRecording, type Recorder } from './recorder';
 
 export function App() {
@@ -10,6 +10,8 @@ export function App() {
   const [error, setError] = useState('');
   const [last, setLast] = useState('');
   const [busy, setBusy] = useState(false);
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [update, setUpdate] = useState<UpdateStatus>({ state: 'idle' });
   const recorderRef = useRef<Recorder | null>(null);
   const configRef = useRef<PublicConfig | null>(null);
 
@@ -23,6 +25,8 @@ export function App() {
   useEffect(() => {
     refresh();
     window.monkey.onConfigChanged(refresh);
+    window.monkey.getAppInfo().then(setAppInfo).catch(() => {});
+    window.monkey.onUpdateStatus(setUpdate);
     const onFocus = () => refresh();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
@@ -95,6 +99,25 @@ export function App() {
   const toggleManual = () => {
     if (recorderRef.current) endRecording();
     else beginRecording();
+  };
+
+  const updateLabel = (u: UpdateStatus): string => {
+    switch (u.state) {
+      case 'checking':
+        return 'Checking for updates…';
+      case 'not-available':
+        return 'You are up to date.';
+      case 'available':
+        return 'Update available — downloading…';
+      case 'downloading':
+        return `Downloading update… ${u.percent ?? 0}%`;
+      case 'downloaded':
+        return 'Update ready to install.';
+      case 'error':
+        return `Update error: ${u.error ?? 'unknown'}`;
+      default:
+        return '';
+    }
   };
 
   if (!config) {
@@ -191,6 +214,37 @@ export function App() {
             placeholder="Zentrix, UPI, Bengaluru"
             defaultValue={config.dictionary}
             onBlur={(e) => save({ dictionary: e.target.value })}
+          />
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="row">
+          <label>About</label>
+          <span className="status">
+            {appInfo ? `v${appInfo.version} · ${appInfo.platform}` : ''}
+          </span>
+        </div>
+        <div className="row">
+          <label>Updates</label>
+          <button className="secondary" onClick={() => window.monkey.checkForUpdates()}>
+            Check for updates
+          </button>
+        </div>
+        <div className="status">{updateLabel(update)}</div>
+        {update.state === 'downloaded' && (
+          <div className="row">
+            <label>Restart to finish updating</label>
+            <button onClick={() => window.monkey.installUpdate()}>Restart &amp; update</button>
+          </div>
+        )}
+        <div className="row">
+          <label>Share anonymous crash reports</label>
+          <input
+            type="checkbox"
+            style={{ width: 'auto' }}
+            checked={!!config.telemetry}
+            onChange={(e) => save({ telemetry: e.target.checked })}
           />
         </div>
       </div>

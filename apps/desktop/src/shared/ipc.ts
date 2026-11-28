@@ -7,6 +7,7 @@ export interface PublicConfig {
   dictionary: string;
   hotkey: string;
   hotkeyActive?: boolean;
+  telemetry?: boolean;
 }
 
 export type RecordingState = 'idle' | 'listening' | 'processing' | 'error';
@@ -25,6 +26,28 @@ export interface TranscribeResponse {
   pasted?: boolean;
 }
 
+export interface AppInfo {
+  version: string;
+  platform: string;
+  packaged: boolean;
+}
+
+export type UpdateState =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error';
+
+export interface UpdateStatus {
+  state: UpdateState;
+  info?: { version?: string };
+  percent?: number;
+  error?: string;
+}
+
 export interface MonkeyBridge {
   getConfig(): Promise<PublicConfig>;
   saveConfig(partial: Partial<PublicConfig>): Promise<PublicConfig>;
@@ -35,4 +58,8 @@ export interface MonkeyBridge {
   onRecordingStop(cb: () => void): void;
   onConfigChanged(cb: () => void): void;
   setState(state: RecordingState): void;
+  getAppInfo(): Promise<AppInfo>;
+  checkForUpdates(): Promise<void>;
+  installUpdate(): void;
+  onUpdateStatus(cb: (status: UpdateStatus) => void): void;
 }
