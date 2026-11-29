@@ -165,6 +165,33 @@ const pasteRuntime = {
     }),
 };
 
+function isAuthError(err: unknown): boolean {
+  const m = (err as Error)?.message || '';
+  return /unknown device|invalid or expired token|invalid_token|not signed in|unauthorized/i.test(m);
+}
+
+/**
+ * Run an authenticated call. If the token is stale (e.g. the in-memory API store
+ * was reset by a restart), transparently re-login with the stored email and retry
+ * once, so API restarts are invisible to the user.
+ */
+async function withAutoRelogin<T>(run: (client: ApiClient) => Promise<T>): Promise<T> {
+  const cfg = getStored();
+  const token = getToken();
+  if (!token) throw new Error('Not signed in. Add your account in Settings.');
+  try {
+    return await run(new ApiClient(cfg.apiBaseUrl, token));
+  } catch (err) {
+    if (isAuthError(err) && cfg.email) {
+      const fresh = await new ApiClient(cfg.apiBaseUrl).login(cfg.email);
+      setToken(fresh.token);
+      setEmail(fresh.user.email);
+      return await run(new ApiClient(cfg.apiBaseUrl, fresh.token));
+    }
+    throw err;
+  }
+}
+
 function registerIpc(): void {
   ipcMain.handle('config:get', () => {
     const pub = getPublic();
@@ -192,14 +219,10 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('transcribe', async (_e, wav: ArrayBuffer, opts: RecordingOptions) => {
-    const token = getToken();
-    if (!token) throw new Error('Not signed in. Add your account in Settings.');
-    const cfg = getStored();
-    const client = new ApiClient(cfg.apiBaseUrl, token);
     const tmp = path.join(os.tmpdir(), `monkey-${Date.now()}.wav`);
     fs.writeFileSync(tmp, Buffer.from(wav));
     try {
-      const res = await client.transcribe(tmp, opts || {});
+      const res = await withAutoRelogin((client) => client.transcribe(tmp, opts || {}));
       const outcome = await pasteText(res.cleaned, pasteRuntime);
       if (!outcome.pasted) {
         // Keystroke failed — text stays on the clipboard as a copy-only fallback.

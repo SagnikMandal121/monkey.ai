@@ -92,7 +92,7 @@ Errors: `{ error: { code, message, details? } }`.
    ```
 2. **electron-builder `winCodeSign` extraction fails** ("Cannot create symbolic link … required privilege") on a normal non-admin session. Locally build with `--config.win.signAndEditExecutable=false` (skips icon/metadata → default Electron icon). GitHub Windows runners have the privilege; CI builds correctly. Or enable Windows Developer Mode / run as Admin.
 3. **electron-builder prunes node_modules** in a workspace via its "install production dependencies" step. Fixed with `npmRebuild: false` in `apps/desktop/electron-builder.yml`. Also `7zip-bin` is a required root devDependency (it isn't auto-installed).
-4. **API uses in-memory store** → restarting the API invalidates device tokens; re-login. P7 should implement the Postgres `Store`.
+4. **API uses in-memory store** → restarting the API invalidates device tokens. The desktop now **auto re-logins with the saved email and retries** on auth errors (`withAutoRelogin` in `apps/desktop/src/main/main.ts`), so restarts are transparent ("Unknown device." was fixed this way). Still implement the Postgres `Store` (P7) for real persistence.
 5. **Sarvam Dictate clip limit 30s** (client-enforced). Longer audio needs the Job route (not implemented).
 6. **PowerShell:** `curl` is an alias — use `curl.exe`. Some `shell_command` invocations run via cmd; use the `powershell` tool for PowerShell syntax.
 7. **Hotkey conflicts:** the app auto-falls back; check `%APPDATA%\@monkey\desktop\hotkey.log`.
