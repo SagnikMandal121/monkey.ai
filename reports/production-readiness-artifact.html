@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>monkey.ai — Production Readiness</title>
+<style>
+  :root {
+    --bg: #0d0e10;
+    --surface: #15161a;
+    --surface-2: #1b1d22;
+    --line: #282b33;
+    --line-2: #343842;
+    --text: #f1f2f4;
+    --muted: #bcc1ca;
+    --faint: #aeb3bd;
+    --accent: #f43f5e;
+    --accent-soft: #ff9aa9;
+    --gain: #34d399;
+    --gain-soft: #6ee7b7;
+    --extern: #f59e0b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --r: 12px;
+    --maxw: 1080px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    padding: 28px 20px 56px;
+  }
+  .wrap { max-width: var(--maxw); margin: 0 auto; }
+
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- header ---------- */
+  header.top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .mark {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: var(--accent);
+    position: relative; flex: none;
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, .28);
+  }
+  .mark::before, .mark::after {
+    content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%;
+    background: #141417; top: 11px;
+  }
+  .mark::before { left: 7px; }
+  .mark::after { right: 7px; }
+  h1 {
+    font-size: 20px; font-weight: 650; letter-spacing: -0.01em;
+    margin: 0; line-height: 1.25;
+  }
+  h1 .sep { color: var(--faint); font-weight: 400; margin: 0 4px; }
+  .meta { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+  .stamp {
+    color: var(--faint); font-size: 11.5px; border: 1px solid var(--line);
+    border-radius: 7px; padding: 5px 9px; white-space: nowrap; flex: none;
+  }
+
+  /* ---------- scoreboard ---------- */
+  .board {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r); margin-top: 22px; overflow: hidden;
+  }
+  .metric { padding: 18px 20px; position: relative; }
+  .metric + .metric { border-left: 1px solid var(--line); }
+  .metric .k {
+    font-size: 11.5px; letter-spacing: .045em; text-transform: uppercase;
+    color: var(--muted); font-weight: 600;
+  }
+  .metric .v { font-size: 40px; font-weight: 700; line-height: 1.05; margin: 8px 0 4px; letter-spacing: -0.02em; }
+  .metric .v span { font-size: 18px; font-weight: 600; margin-left: 2px; color: var(--muted); }
+  .metric .d { font-size: 12.5px; color: var(--muted); }
+  .metric.now .v { color: var(--accent-soft); }
+  .metric.gain .v { color: var(--gain-soft); }
+  .metric.ext .v { color: var(--extern); }
+
+  /* ---------- meter ---------- */
+  .meter-wrap { margin-top: 16px; }
+  .meter {
+    position: relative; height: 10px; border-radius: 6px;
+    background: var(--surface-2); border: 1px solid var(--line); overflow: visible;
+  }
+  .m-now { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 5px 0 0 5px; }
+  .m-gain { position: absolute; top: 0; bottom: 0; background: var(--gain); }
+  .m-tick {
+    position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--extern);
+    border-radius: 2px; transform: translateX(-1px);
+  }
+  .m-tick::after {
+    content: "86"; position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    font-family: var(--mono); font-size: 10.5px; color: var(--extern);
+  }
+  .scale { display: flex; justify-content: space-between; margin-top: 8px; color: var(--faint); font-size: 10.5px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+  .lg { display: inline-flex; align-items: center; gap: 7px; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .sw.now { background: var(--accent); }
+  .sw.gain { background: var(--gain); }
+  .sw.ext { background: var(--extern); }
+  .sw.track { background: var(--surface-2); border: 1px solid var(--line-2); }
+
+  /* ---------- tabs ---------- */
+  .tabs {
+    display: flex; gap: 4px; margin-top: 30px;
+    border-bottom: 1px solid var(--line); overflow-x: auto;
+  }
+  .tab {
+    appearance: none; background: none; border: 0; cursor: pointer;
+    color: var(--muted); font-family: var(--sans); font-size: 13.5px; font-weight: 600;
+    padding: 11px 13px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    white-space: nowrap; display: inline-flex; align-items: center; gap: 8px;
+    border-radius: 6px 6px 0 0;
+  }
+  .tab:hover { color: var(--text); }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .tab .count {
+    font-size: 11px; color: var(--muted); background: var(--surface-2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px;
+  }
+  .tab[aria-selected="true"] .count { color: var(--text); }
+  :focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; border-radius: 4px; }
+
+  [hidden] { display: none !important; }
+  .panel { padding-top: 22px; }
+
+  .phead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 6px; }
+  .phead h2 { font-size: 16px; font-weight: 650; margin: 0; letter-spacing: -0.005em; }
+  .phead .sub { color: var(--muted); font-size: 12.5px; }
+
+  /* ---------- aspects ---------- */
+  .legend-inline { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 14px; font-size: 12px; color: var(--muted); }
+
+  .alist { display: flex; flex-direction: column; }
+  .arow {
+    display: grid;
+    grid-template-columns: minmax(210px, 1.5fr) minmax(180px, 2fr) 112px 62px;
+    align-items: center; gap: 14px;
+    padding: 13px 0; border-top: 1px solid var(--line);
+  }
+  .arow:last-child { border-bottom: 1px solid var(--line); }
+  .aname { font-size: 13.5px; display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .aname .num { color: var(--faint); font-size: 11px; width: 16px; flex: none; }
+  .tag {
+    font-size: 10.5px; font-weight: 600; color: var(--gain-soft);
+    border: 1px solid rgba(52, 211, 153, .35); border-radius: 5px; padding: 1px 6px;
+    white-space: nowrap;
+  }
+  .track {
+    position: relative; height: 9px; border-radius: 5px; background: var(--surface-2);
+    border: 1px solid var(--line); overflow: hidden;
+  }
+  .fill-now {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0;
+    background: var(--accent); border-radius: 4px 0 0 4px;
+    transition: width .55s cubic-bezier(.16, 1, .3, 1);
+  }
+  .fill-gain {
+    position: absolute; top: 0; bottom: 0; width: 0;
+    background: var(--gain);
+    transition: width .55s cubic-bezier(.16, 1, .3, 1);
+  }
+  .aval { font-size: 12.5px; text-align: right; color: var(--muted); white-space: nowrap; }
+  .aval .arrow { color: var(--faint); margin: 0 1px; }
+  .aval b { color: var(--text); font-weight: 600; }
+  .adelta { font-size: 13px; font-weight: 700; text-align: right; color: var(--gain-soft); white-space: nowrap; }
+
+  /* ---------- chart ---------- */
+  .chart-wrap {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 16px 14px 10px; margin: 14px 0 20px;
+  }
+  svg.chart { display: block; width: 100%; height: auto; overflow: visible; }
+  svg.chart text { font-family: var(--mono); }
+  svg.chart .grid line { stroke: var(--line); stroke-width: 1; }
+  svg.chart .grid text { fill: var(--faint); font-size: 10px; }
+  svg.chart .line { fill: none; stroke: var(--gain); stroke-width: 2.2; stroke-linejoin: round; }
+  svg.chart .area { fill: rgba(52, 211, 153, .09); }
+  svg.chart .pt circle { fill: var(--bg); stroke: var(--gain); stroke-width: 2; }
+  svg.chart .xlabel { fill: var(--muted); font-size: 10px; }
+  svg.chart .endlabel { fill: var(--gain-soft); font-size: 13px; font-weight: 700; }
+  svg.chart .ylab { fill: var(--faint); font-size: 10px; letter-spacing: .02em; }
+  .chart-cap { color: var(--muted); font-size: 12px; margin: 4px 4px 0; line-height: 1.6; }
+
+  /* ---------- tables ---------- */
+  .tbl { width: 100%; border-collapse: collapse; }
+  .tbl th {
+    text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .045em;
+    color: var(--faint); font-weight: 600; padding: 0 12px 9px 0; border-bottom: 1px solid var(--line);
+  }
+  .tbl td { padding: 11px 12px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl .id { font-family: var(--mono); font-size: 12px; color: var(--accent-soft); font-weight: 600; white-space: nowrap; }
+  .tbl .step { font-weight: 600; }
+  .tbl .step small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .tbl .dyn { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .tbl .od { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--gain-soft); white-space: nowrap; text-align: right; }
+  .tbl .od.hi { color: var(--gain); }
+  .tbl .up { font-family: var(--mono); font-size: 12.5px; color: var(--extern); white-space: nowrap; text-align: right; }
+  .tbl td.r, .tbl th.r { text-align: right; padding-right: 0; }
+  .tbl .need { color: var(--muted); font-size: 12px; }
+
+  .note {
+    color: var(--muted); font-size: 12.5px; margin: 14px 0 0;
+    padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .note b { color: var(--text); font-weight: 600; }
+
+  footer.foot {
+    margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line);
+    color: var(--faint); font-size: 11.5px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 760px) {
+    body { padding: 20px 14px 40px; }
+    .board { grid-template-columns: 1fr; }
+    .metric + .metric { border-left: 0; border-top: 1px solid var(--line); }
+    .arow {
+      grid-template-columns: 1fr auto auto;
+      gap: 8px 12px;
+    }
+    .aname { grid-column: 1 / -1; }
+    .abars { grid-column: 1 / -1; }
+    .aval { grid-column: 1 / 2; text-align: left; }
+    .adelta { grid-column: 3 / 4; }
+    .tbl th:nth-child(3), .tbl td:nth-child(3) { display: none; }
+    .tbl td, .tbl th { padding-right: 8px; }
+    .stamp { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <h1>monkey.ai <span class="sep">/</span> Production Readiness</h1>
+        <p class="meta">Commit 20db02c · 2026-11-29 · 9 dynamics · 21 zero-dependency steps</p>
+      </div>
+    </div>
+    <span class="stamp mono">readiness-2026-11-29</span>
+  </header>
+
+  <section class="board" aria-label="Readiness summary">
+    <div class="metric now">
+      <div class="k">Current readiness</div>
+      <div class="v mono">55<span>%</span></div>
+      <div class="d">5.5 / 10 mean of 9 dynamics</div>
+    </div>
+    <div class="metric gain">
+      <div class="k">Zero-dependency target</div>
+      <div class="v mono">75<span>%</span></div>
+      <div class="d">+20 pts · nothing external needed</div>
+    </div>
+    <div class="metric ext">
+      <div class="k">With external items</div>
+      <div class="v mono">86<span>%+</span></div>
+      <div class="d">certs · live billing · Postgres · legal</div>
+    </div>
+  </section>
+
+  <div class="meter-wrap">
+    <div class="meter" role="img" aria-label="Readiness meter: 55 percent current, 75 percent reachable without external dependencies, 86 percent target with external items">
+      <div class="m-now" style="width:55%"></div>
+      <div class="m-gain" style="left:55%;width:20%"></div>
+      <span class="m-tick" style="left:86%"></span>
+    </div>
+    <div class="scale mono"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+    <div class="legend" aria-hidden="true">
+      <span class="lg"><span class="sw now"></span>Current (55%)</span>
+      <span class="lg"><span class="sw gain"></span>Zero-dependency gain (55→75)</span>
+      <span class="lg"><span class="sw ext"></span>Target with external items (86)</span>
+      <span class="lg"><span class="sw track"></span>Remaining gap</span>
+    </div>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Readiness views">
+    <button class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Readiness by aspect</button>
+    <button class="tab" role="tab" id="tab-steps" aria-controls="panel-steps" aria-selected="false" tabindex="-1">Immediate steps <span class="count mono">21</span></button>
+    <button class="tab" role="tab" id="tab-blocked" aria-controls="panel-blocked" aria-selected="false" tabindex="-1">Blocked on externals <span class="count mono">9</span></button>
+  </nav>
+
+  <section class="panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+    <div class="phead">
+      <h2>Readiness by aspect</h2>
+      <span class="sub">current → zero-dependency target · scale 0–10</span>
+    </div>
+    <div class="legend-inline" aria-hidden="true">
+      <span class="lg"><span class="sw now"></span>Current</span>
+      <span class="lg"><span class="sw gain"></span>Zero-dependency gain</span>
+    </div>
+    <div class="alist" id="aspect-list"></div>
+    <p class="note">Overall = simple mean of the 9 dynamics. One dynamic point ≈ <b>+0.11 overall</b> (≈ +1.1 pts on the 100-scale). The two biggest zero-dependency movers are <b>Persistence</b> (3.0→7.5) and <b>Web portal</b> (1.0→5.0).</p>
+  </section>
+
+  <section class="panel" id="panel-steps" role="tabpanel" aria-labelledby="tab-steps" hidden>
+    <div class="phead">
+      <h2>Immediate steps — zero external dependencies</h2>
+      <span class="sub">in-repo code/config/docs only · no accounts, certs, keys or hosting</span>
+    </div>
+    <div class="chart-wrap">
+      <svg class="chart" id="chart"></svg>
+      <p class="chart-cap">Waves in implementation order: A Persistence · B Static portal · D Logs/metrics/legal · C Security · E UX · F API · H Release · G Engine · I Billing edges</p>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th style="width:56px">ID</th>
+          <th>Step</th>
+          <th style="width:150px">Dynamic</th>
+          <th class="r" style="width:96px">Overall Δ</th>
+        </tr>
+      </thead>
+      <tbody id="step-rows"></tbody>
+    </table>
+    <p class="note"><b>Estimated total gain:</b> +20 pts (55% → 75%). Overall Δ = aspect gain ÷ 9 dynamics. Every step is verified by <span class="mono">typecheck + tests + build</span> with no new external dependency.</p>
+  </section>
+
+  <section class="panel" id="panel-blocked" role="tabpanel" aria-labelledby="tab-blocked" hidden>
+    <div class="phead">
+      <h2>Blocked on external inputs</h2>
+      <span class="sub">required to move beyond 75% toward ~92–95%</span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>External requirement</th>
+          <th style="width:150px">Dynamic</th>
+          <th class="r" style="width:96px">Est. uplift</th>
+        </tr>
+      </thead>
+      <tbody id="blocked-rows"></tbody>
+    </table>
+    <p class="note">These are the only gates between <b>75%</b> and public launch grade. Order recommended: <b>code-signing → deploy/Postgres → live Razorpay → macOS verify → eval corpus → legal review</b>.</p>
+  </section>
+
+  <footer class="foot">
+    <span>Source: reports/production-readiness-report.md</span>
+    <span class="mono">monkey.ai · monorepo · 2026-11-29</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var aspects = [
+    { name: 'Core Speech & Cleanup Engine', now: 8.5, target: 9.0 },
+    { name: 'Backend API & Microservices', now: 7.0, target: 8.2 },
+    { name: 'Database & State Persistence', now: 3.0, target: 7.5 },
+    { name: 'Authentication & Security', now: 6.0, target: 8.0 },
+    { name: 'Billing, Entitlements & Metering', now: 6.5, target: 7.0 },
+    { name: 'Desktop Client & UX', now: 7.5, target: 8.8 },
+    { name: 'Web Application & Portal', now: 1.0, target: 5.0 },
+    { name: 'Packaging, Distribution & Updates', now: 6.5, target: 7.5 },
+    { name: 'Ops, Observability & Compliance', now: 4.0, target: 6.5 }
+  ];
+
+  var waves = [
+    { short: 'Start', label: 'Start', pct: 55.6 },
+    { short: 'A', label: 'A · File persistence', pct: 60.6 },
+    { short: 'B', label: 'B · Static portal + deep-link', pct: 65.0 },
+    { short: 'D', label: 'D · Logs, metrics, legal', pct: 67.8 },
+    { short: 'C', label: 'C · Security hardening', pct: 70.0 },
+    { short: 'E', label: 'E · Desktop UX', pct: 71.4 },
+    { short: 'F', label: 'F · API resilience', pct: 72.7 },
+    { short: 'H', label: 'H · Release polish', pct: 73.8 },
+    { short: 'G', label: 'G · Engine tests', pct: 74.4 },
+    { short: 'I', label: 'I · Billing edges', pct: 75.0 }
+  ];
+
+  var steps = [
+    { id: 'A1', title: 'FileStore behind existing Store interface', desc: 'JSON file, atomic writes; fixes restart data loss', dyn: 'Persistence', od: 0.44 },
+    { id: 'A2', title: 'Store safety + temp sweep', desc: 'Corrupt-file recovery, DATA_PATH, stale wav cleanup', dyn: 'Persistence', od: 0.06 },
+    { id: 'B1', title: 'Zero-dep static portal', desc: 'Landing, pricing, checkout via existing endpoints; plain HTML/CSS/JS', dyn: 'Web', od: 0.33 },
+    { id: 'B2', title: 'Deep-link auth', desc: 'monkeyai:// protocol + one-time code token exchange', dyn: 'Web', od: 0.11 },
+    { id: 'C1', title: 'Electron hardening', desc: 'CSP, block navigation/new windows, no devtools in prod, single-instance lock', dyn: 'Security', od: 0.08 },
+    { id: 'C2', title: 'Input validation', desc: 'zod on form fields, WAV magic-byte + size check, multipart caps', dyn: 'Security', od: 0.07 },
+    { id: 'C3', title: 'Token revocation', desc: 'Revoked device ids + device list/revoke endpoints', dyn: 'Security', od: 0.04 },
+    { id: 'C4', title: 'Webhook idempotency', desc: 'Processed-event set + replay timestamp window', dyn: 'Security', od: 0.03 },
+    { id: 'D1', title: 'Structured logs + request IDs', desc: 'JSON logs, request id, ASR vs cleanup timing', dyn: 'Ops', od: 0.10 },
+    { id: 'D2', title: 'Metrics endpoint', desc: '/v1/metrics counters, errors, 402s, provider failures, p50/p95', dyn: 'Ops', od: 0.10 },
+    { id: 'D3', title: 'Compliance drafts', desc: 'ToS, Privacy (DPDP, retention, subprocessors), SECURITY.md', dyn: 'Ops', od: 0.08 },
+    { id: 'E1', title: 'UX polish', desc: 'Onboarding, usage/quota, copy button, actionable errors, auth guard', dyn: 'Desktop', od: 0.09 },
+    { id: 'E2', title: 'Microphone selector', desc: 'enumerateDevices dropdown with remembered deviceId', dyn: 'Desktop', od: 0.03 },
+    { id: 'E3', title: 'Audio cues', desc: 'WebAudio start/stop/done tones, no assets', dyn: 'Desktop', od: 0.02 },
+    { id: 'F1', title: 'API resilience', desc: 'Startup env validation, graceful shutdown, process handlers', dyn: 'Backend API', od: 0.06 },
+    { id: 'F2', title: 'API hardening', desc: 'CORS allowlist, body limits, detailed health', dyn: 'Backend API', od: 0.04 },
+    { id: 'F3', title: 'Deploy prep files', desc: 'Dockerfile, .dockerignore, fly/render templates, prod env example', dyn: 'Backend API', od: 0.03 },
+    { id: 'G1', title: 'Prompt / edge tests', desc: 'Numbers, ₹, names, mixed script, sounds_like, snapshots', dyn: 'Engine', od: 0.03 },
+    { id: 'G2', title: 'Eval fixtures', desc: 'Committed manifest + synthetic fixtures + scorer tests', dyn: 'Engine', od: 0.02 },
+    { id: 'H1', title: 'Release polish', desc: 'CHANGELOG, version bump, release notes, artifact verify, dry-run', dyn: 'Packaging', od: 0.11 },
+    { id: 'I1', title: 'Billing edges', desc: 'Pending/failed/cancelled handlers, reconciliation, idempotency', dyn: 'Billing', od: 0.06 }
+  ];
+
+  var blocked = [
+    { item: 'Prisma + PostgreSQL', need: 'DB connection string / hosted Postgres', dyn: 'Persistence', up: '+1.0' },
+    { item: 'Live Razorpay', need: 'Live keys, ₹499 plan, public HTTPS webhook', dyn: 'Billing', up: '+1.5–1.8' },
+    { item: 'Code-signing & notarization', need: 'Windows EV cert; Apple Developer + notarization', dyn: 'Packaging', up: '+1.5–2.0' },
+    { item: 'macOS verification', need: 'A Mac / macOS CI run', dyn: 'Packaging / Desktop', up: '+0.5–1.0' },
+    { item: 'Real Hinglish eval corpus', need: '40–80 recorded clips + references', dyn: 'Engine', up: '+0.5–1.0' },
+    { item: 'Sentry / APM', need: 'Monitoring DSN', dyn: 'Ops', up: '+0.5–1.0' },
+    { item: 'Magic-link / OAuth', need: 'Email provider or OAuth app credentials', dyn: 'Auth', up: '+0.5–0.8' },
+    { item: 'Legal review', need: 'Counsel review of ToS / Privacy / DPDP', dyn: 'Compliance', up: '+0.5–1.0' },
+    { item: 'Brand icon', need: '512×512 design asset', dyn: 'Packaging', up: 'minor' }
+  ];
+
+  function renderAspects() {
+    var host = document.getElementById('aspect-list');
+    aspects.forEach(function (a, i) {
+      var d = a.target - a.now;
+      var nowPct = a.now * 10;
+      var gainPct = d * 10;
+      var row = document.createElement('div');
+      row.className = 'arow';
+
+      var name = document.createElement('div');
+      name.className = 'aname';
+      var num = document.createElement('span');
+      num.className = 'num mono';
+      num.textContent = String(i + 1);
+      name.appendChild(num);
+      name.appendChild(document.createTextNode(a.name));
+      if (d >= 4) {
+        var tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = 'big mover';
+        name.appendChild(tag);
+      }
+
+      var bars = document.createElement('div');
+      bars.className = 'abars';
+      var track = document.createElement('div');
+      track.className = 'track';
+      track.setAttribute('role', 'img');
+      track.setAttribute('aria-label', a.name + ': ' + a.now + ' current, ' + a.target + ' zero-dependency target');
+      var fillNow = document.createElement('div');
+      fillNow.className = 'fill-now';
+      var fillGain = document.createElement('div');
+      fillGain.className = 'fill-gain';
+      fillGain.style.left = nowPct + '%';
+      track.appendChild(fillNow);
+      track.appendChild(fillGain);
+      bars.appendChild(track);
+
+      var val = document.createElement('div');
+      val.className = 'aval mono';
+      val.innerHTML = '<b>' + a.now.toFixed(1) + '</b> <span class="arrow">→</span> ' + a.target.toFixed(1);
+
+      var delta = document.createElement('div');
+      delta.className = 'adelta mono';
+      delta.textContent = '+' + d.toFixed(1);
+
+      row.appendChild(name);
+      row.appendChild(bars);
+      row.appendChild(val);
+      row.appendChild(delta);
+      host.appendChild(row);
+
+      requestAnimationFrame(function () {
+        fillNow.style.width = nowPct + '%';
+        fillGain.style.width = gainPct + '%';
+      });
+    });
+  }
+
+  function renderChart() {
+    var svg = document.getElementById('chart');
+    var W = 720, H = 230, left = 48, right = 700, top = 20, bottom = 184;
+    var dMin = 50, dMax = 80, n = waves.length;
+    function x(i) { return left + (i * (right - left)) / (n - 1); }
+    function y(v) { return top + ((dMax - v) / (dMax - dMin)) * (bottom - top); }
+
+    var s = '';
+    s += '<g class="grid">';
+    [55, 65, 75].forEach(function (v) {
+      var yy = y(v);
+      s += '<line x1="' + left + '" y1="' + yy + '" x2="' + right + '" y2="' + yy + '"></line>';
+      s += '<text x="' + (left - 10) + '" y="' + (yy + 4) + '" text-anchor="end">' + v + '</text>';
+    });
+    s += '</g>';
+
+    var line = 'M ' + x(0) + ' ' + y(waves[0].pct);
+    var area = 'M ' + x(0) + ' ' + y(waves[0].pct);
+    for (var i = 1; i < n; i++) {
+      line += ' H ' + x(i) + ' V ' + y(waves[i].pct);
+      area += ' H ' + x(i) + ' V ' + y(waves[i].pct);
+    }
+    area += ' V ' + bottom + ' H ' + x(0) + ' Z';
+    s += '<path class="area" d="' + area + '"></path>';
+    s += '<path class="line" d="' + line + '"></path>';
+
+    waves.forEach(function (w, i) {
+      s += '<g class="pt"><circle cx="' + x(i) + '" cy="' + y(w.pct) + '" r="4"><title>' + w.label + ': ' + w.pct.toFixed(1) + '%</title></circle>';
+      s += '<text class="xlabel" x="' + x(i) + '" y="' + (bottom + 20) + '" text-anchor="middle">' + w.short + '</text></g>';
+    });
+
+    var last = waves[n - 1];
+    s += '<text class="endlabel" x="' + (x(n - 1) - 4) + '" y="' + (y(last.pct) - 12) + '" text-anchor="end">' + last.pct.toFixed(0) + '%</text>';
+    s += '<text class="ylab" x="' + left + '" y="' + (top - 8) + '">Overall readiness %</text>';
+
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.innerHTML = s;
+  }
+
+  function renderSteps() {
+    var host = document.getElementById('step-rows');
+    steps.forEach(function (st) {
+      var tr = document.createElement('tr');
+
+      var tdId = document.createElement('td');
+      tdId.className = 'id';
+      tdId.textContent = st.id;
+
+      var tdStep = document.createElement('td');
+      tdStep.className = 'step';
+      tdStep.textContent = st.title;
+      var small = document.createElement('small');
+      small.textContent = st.desc;
+      tdStep.appendChild(small);
+
+      var tdDyn = document.createElement('td');
+      tdDyn.className = 'dyn';
+      tdDyn.textContent = st.dyn;
+
+      var tdOd = document.createElement('td');
+      tdOd.className = 'od r' + (st.od >= 0.1 ? ' hi' : '');
+      tdOd.textContent = '+' + st.od.toFixed(2);
+
+      tr.appendChild(tdId);
+      tr.appendChild(tdStep);
+      tr.appendChild(tdDyn);
+      tr.appendChild(tdOd);
+      host.appendChild(tr);
+    });
+  }
+
+  function renderBlocked() {
+    var host = document.getElementById('blocked-rows');
+    blocked.forEach(function (b) {
+      var tr = document.createElement('tr');
+
+      var tdItem = document.createElement('td');
+      tdItem.className = 'step';
+      tdItem.textContent = b.item;
+
+      var tdNeed = document.createElement('td');
+      tdNeed.className = 'need';
+      tdNeed.textContent = b.need;
+
+      var tdDyn = document.createElement('td');
+      tdDyn.className = 'dyn';
+      tdDyn.textContent = b.dyn;
+
+      var tdUp = document.createElement('td');
+      tdUp.className = 'up r';
+      tdUp.textContent = b.up;
+
+      tr.appendChild(tdItem);
+      tr.appendChild(tdNeed);
+      tr.appendChild(tdDyn);
+      tr.appendChild(tdUp);
+      host.appendChild(tr);
+    });
+  }
+
+  function initTabs() {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+    function activate(tab) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+        var panel = document.getElementById(t.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !on;
+      });
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () { activate(t); });
+      t.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          var dir = e.key === 'ArrowRight' ? 1 : -1;
+          var next = tabs[(i + dir + tabs.length) % tabs.length];
+          next.focus();
+          activate(next);
+        } else if (e.key === 'Home') {
+          e.preventDefault(); tabs[0].focus(); activate(tabs[0]);
+        } else if (e.key === 'End') {
+          e.preventDefault(); tabs[tabs.length - 1].focus(); activate(tabs[tabs.length - 1]);
+        }
+      });
+    });
+
+    var hash = (location.hash || '').toLowerCase();
+    var pick = tabs[0];
+    if (hash === '#steps') pick = document.getElementById('tab-steps') || tabs[0];
+    else if (hash === '#blocked') pick = document.getElementById('tab-blocked') || tabs[0];
+    activate(pick);
+  }
+
+  renderAspects();
+  renderChart();
+  renderSteps();
+  renderBlocked();
+  initTabs();
+})();
+</script>
+</body>
+</html>
