@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { Store } from '../store/types';
+import type { Store, Subscription } from '../store/types';
 
 export interface BillingEnv {
   keyId?: string;
@@ -96,12 +96,15 @@ export class RazorpayBilling implements BillingService {
 
   async applyEvent(event: any, store: Store): Promise<void> {
     const type = event?.event as string | undefined;
-    const entity = event?.payload?.subscription?.entity;
-    if (!entity) return;
-    const email = entity?.notes?.email as string | undefined;
+    const subEntity = event?.payload?.subscription?.entity;
+    const payEntity = event?.payload?.payment?.entity;
+    const email =
+      (subEntity?.notes?.email as string | undefined) ||
+      (payEntity?.notes?.email as string | undefined);
     if (!email) return;
 
     const user = await store.upsertUserByEmail(email);
+    const existing = await store.getSubscription(user.id);
 
     if (
       type === 'subscription.activated' ||
@@ -109,8 +112,8 @@ export class RazorpayBilling implements BillingService {
       type === 'subscription.authenticated'
     ) {
       const now = new Date();
-      const end = entity.current_end
-        ? new Date(entity.current_end * 1000)
+      const end = subEntity?.current_end
+        ? new Date(subEntity.current_end * 1000)
         : new Date(now.getTime() + 30 * 86400000);
       await store.setSubscription({
         userId: user.id,
@@ -120,12 +123,20 @@ export class RazorpayBilling implements BillingService {
         currentPeriodStart: now,
         currentPeriodEnd: end,
       });
+    } else if (type === 'subscription.pending' || type === 'payment.failed') {
+      await store.setSubscription({
+        userId: user.id,
+        plan: existing?.plan ?? 'pro',
+        status: 'past_due',
+        minutesIncluded: existing?.minutesIncluded ?? this.env.minutesIncluded,
+        currentPeriodStart: existing?.currentPeriodStart ?? new Date(),
+        currentPeriodEnd: existing?.currentPeriodEnd ?? new Date(),
+      });
     } else if (
       type === 'subscription.cancelled' ||
       type === 'subscription.halted' ||
       type === 'subscription.completed'
     ) {
-      const existing = await store.getSubscription(user.id);
       await store.setSubscription({
         userId: user.id,
         plan: 'pro',
@@ -136,4 +147,23 @@ export class RazorpayBilling implements BillingService {
       });
     }
   }
+}
+
+/**
+ * Reconcile a user's entitlement against local state: an active subscription
+ * whose paid period has ended is downgraded to `past_due`.
+ */
+export async function reconcileEntitlement(
+  store: Store,
+  userId: string,
+  now = new Date()
+): Promise<{ subscription?: Subscription; changed: boolean }> {
+  const sub = await store.getSubscription(userId);
+  if (!sub) return { subscription: undefined, changed: false };
+  if (sub.status === 'active' && sub.currentPeriodEnd.getTime() < now.getTime()) {
+    const next: Subscription = { ...sub, status: 'past_due' };
+    await store.setSubscription(next);
+    return { subscription: next, changed: true };
+  }
+  return { subscription: sub, changed: false };
 }

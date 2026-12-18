@@ -1,0 +1,22 @@
+[
+  {
+    "id": "hinglish-fillers",
+    "reference_raw": "um kal main office jaunga matlab client se milne ke liye",
+    "reference_cleaned": "I will go to the office tomorrow to meet the client."
+  },
+  {
+    "id": "numbers-rupees",
+    "reference_raw": "yaar iska rate pachas hazaar rupaye hai aur do lakh ka advance",
+    "reference_cleaned": "Its rate is ₹50,000 and the advance is ₹2 lakh."
+  },
+  {
+    "id": "names-entities",
+    "reference_raw": "sagnik ne razorpay aur upi se payment kiya bengaluru mein",
+    "reference_cleaned": "Sagnik paid via Razorpay and UPI in Bengaluru."
+  },
+  {
+    "id": "mixed-script",
+    "reference_raw": "meeting कल subah das baje hai",
+    "reference_cleaned": "The meeting is tomorrow at 10 am."
+  }
+]

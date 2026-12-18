@@ -24,6 +24,8 @@ const bridge: MonkeyBridge = {
   onUpdateStatus: (cb: (status: UpdateStatus) => void) => {
     ipcRenderer.on('update:status', (_e, status: UpdateStatus) => cb(status));
   },
+  getAccountUsage: () => ipcRenderer.invoke('account:usage'),
+  copyText: (text: string) => ipcRenderer.invoke('clipboard:write', text),
 };
 
 contextBridge.exposeInMainWorld('monkey', bridge);

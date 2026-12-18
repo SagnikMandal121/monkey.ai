@@ -8,6 +8,16 @@ export interface PublicConfig {
   hotkey: string;
   hotkeyActive?: boolean;
   telemetry?: boolean;
+  onboarded?: boolean;
+  micDeviceId?: string;
+}
+
+export interface AccountUsage {
+  plan: string;
+  status: string;
+  minutesIncluded: number;
+  minutesUsed: number;
+  minutesRemaining: number;
 }
 
 export type RecordingState = 'idle' | 'listening' | 'processing' | 'error';
@@ -63,4 +73,6 @@ export interface MonkeyBridge {
   checkForUpdates(): Promise<void>;
   installUpdate(): void;
   onUpdateStatus(cb: (status: UpdateStatus) => void): void;
+  getAccountUsage(): Promise<AccountUsage | null>;
+  copyText(text: string): Promise<void>;
 }

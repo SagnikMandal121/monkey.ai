@@ -51,14 +51,32 @@ function composeRules(mapping: DictateMapping, style: CleanupStyle, instruction?
   return [mapping.rules, STYLE_RULES[style], instruction].filter(Boolean).join(' ').trim();
 }
 
-function parseVocabulary(dictionary?: string): Array<{ word: string }> {
+export interface DictateVocabularyItem {
+  word: string;
+  sounds_like?: string[];
+}
+
+/**
+ * Parse a comma-separated dictionary. Each entry is either `word` or
+ * `word|sound1|sound2` (sounds_like alternatives).
+ */
+export function parseVocabulary(dictionary?: string): DictateVocabularyItem[] {
   if (!dictionary) return [];
   return dictionary
     .split(',')
-    .map((w) => w.trim())
+    .map((entry) => entry.trim())
     .filter(Boolean)
     .slice(0, 1000)
-    .map((word) => ({ word }));
+    .map((entry) => {
+      const parts = entry
+        .split('|')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const word = parts[0] ?? '';
+      const sounds = parts.slice(1);
+      return sounds.length ? { word, sounds_like: sounds } : { word };
+    })
+    .filter((item) => item.word.length > 0);
 }
 
 export async function dictate(

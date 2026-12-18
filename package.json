@@ -11,6 +11,8 @@
   "scripts": {
     "cli": "tsx packages/core/src/cli.ts",
     "eval": "tsx packages/core/src/eval/run.ts",
+    "bump": "node scripts/bump-version.mjs",
+    "verify:artifacts": "node scripts/verify-artifacts.mjs",
     "test": "vitest run",
     "build:core": "tsc -p packages/core/tsconfig.json",
     "build:api": "tsc -p services/api/tsconfig.json",

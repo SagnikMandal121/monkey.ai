@@ -1,4 +1,5 @@
 import { downsample, encodeWav } from './wav';
+import { micConstraints } from './audio-helpers';
 
 const TARGET_RATE = 16000;
 
@@ -17,9 +18,9 @@ function merge(chunks: Float32Array[]): Float32Array {
   return out;
 }
 
-export async function startRecording(): Promise<Recorder> {
+export async function startRecording(deviceId?: string): Promise<Recorder> {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    audio: micConstraints(deviceId),
   });
   const ctx = new AudioContext();
   const source = ctx.createMediaStreamSource(stream);

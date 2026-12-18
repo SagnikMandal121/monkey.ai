@@ -12,6 +12,8 @@ interface Stored {
   dictionary: string;
   hotkey: string;
   telemetry: boolean;
+  onboarded: boolean;
+  micDeviceId: string;
 }
 
 const DEFAULTS: Stored = {
@@ -21,6 +23,8 @@ const DEFAULTS: Stored = {
   dictionary: '',
   hotkey: 'CommandOrControl+Shift+Space',
   telemetry: false,
+  onboarded: false,
+  micDeviceId: '',
 };
 
 let cache: Stored | null = null;
@@ -86,6 +90,8 @@ export function getPublic(): PublicConfig {
     dictionary: c.dictionary,
     hotkey: c.hotkey,
     telemetry: c.telemetry,
+    onboarded: c.onboarded,
+    micDeviceId: c.micDeviceId,
   };
 }
 
@@ -97,6 +103,8 @@ export function update(partial: Partial<PublicConfig>): PublicConfig {
   if (partial.dictionary !== undefined) c.dictionary = partial.dictionary;
   if (partial.hotkey !== undefined) c.hotkey = partial.hotkey;
   if (partial.telemetry !== undefined) c.telemetry = partial.telemetry;
+  if (partial.onboarded !== undefined) c.onboarded = partial.onboarded;
+  if (partial.micDeviceId !== undefined) c.micDeviceId = partial.micDeviceId;
   save();
   return getPublic();
 }

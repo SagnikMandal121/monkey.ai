@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authenticate } from '../auth/middleware';
 import { ApiError, unauthorized } from '../errors';
 import type { Deps } from './deps';
+import { reconcileEntitlement } from '../billing/razorpay';
 
 const Checkout = z.object({ email: z.string().email() });
 
@@ -71,6 +72,37 @@ export async function registerBilling(app: FastifyInstance, deps: Deps): Promise
       throw new ApiError(503, 'billing_not_configured', 'Billing is not configured.');
     }
     return billing.createSubscription(user.email);
+  });
+
+  // Authenticated (desktop app): reconcile entitlement against local state.
+  app.post('/v1/billing/reconcile', { preHandler }, async (req) => {
+    const auth = req.auth!;
+    const result = await reconcileEntitlement(store, auth.userId);
+    const sub = result.subscription;
+    const minutesIncluded = sub?.minutesIncluded ?? config.freeMinutes;
+    const periodStart =
+      sub?.currentPeriodStart ?? new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const usedSeconds = await store.sumUsageSecondsSince(auth.userId, periodStart);
+    const usedMinutes = usedSeconds / 60;
+    return {
+      changed: result.changed,
+      subscription: sub
+        ? {
+            plan: sub.plan,
+            status: sub.status,
+            minutesIncluded: sub.minutesIncluded,
+            currentPeriodStart: sub.currentPeriodStart,
+            currentPeriodEnd: sub.currentPeriodEnd,
+          }
+        : null,
+      entitlement: {
+        plan: sub?.plan ?? 'free',
+        status: sub?.status ?? 'active',
+        minutesIncluded,
+        minutesUsed: Number(usedMinutes.toFixed(2)),
+        minutesRemaining: Number(Math.max(0, minutesIncluded - usedMinutes).toFixed(2)),
+      },
+    };
   });
 
   // Public (web page): start a hosted checkout for an email.

@@ -278,6 +278,19 @@ function registerIpc(): void {
     }
   });
 
+  ipcMain.handle('account:usage', async () => {
+    try {
+      const res = await withAutoRelogin((client) => client.me());
+      return res?.entitlement ?? null;
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('clipboard:write', (_e, text: string) => {
+    clipboard.writeText(String(text ?? ''));
+  });
+
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),
     platform: process.platform,
