@@ -9,6 +9,8 @@ export class MemoryStore implements Store {
   private devices = new Map<string, Device>();
   private usage: UsageEvent[] = [];
   private subs = new Map<string, Subscription>();
+  private revoked = new Set<string>();
+  private processed = new Set<string>();
 
   async upsertUserByEmail(email: string): Promise<User> {
     const existingId = this.emailIndex.get(email);
@@ -59,5 +61,29 @@ export class MemoryStore implements Store {
 
   async setSubscription(sub: Subscription): Promise<void> {
     this.subs.set(sub.userId, sub);
+  }
+
+  async listDevices(userId: string): Promise<Device[]> {
+    const out: Device[] = [];
+    for (const d of this.devices.values()) {
+      if (d.userId === userId) out.push(d);
+    }
+    return out;
+  }
+
+  async revokeDevice(deviceId: string): Promise<void> {
+    this.revoked.add(deviceId);
+  }
+
+  async isDeviceRevoked(deviceId: string): Promise<boolean> {
+    return this.revoked.has(deviceId);
+  }
+
+  async hasProcessedEvent(eventId: string): Promise<boolean> {
+    return this.processed.has(eventId);
+  }
+
+  async markEventProcessed(eventId: string): Promise<void> {
+    this.processed.add(eventId);
   }
 }

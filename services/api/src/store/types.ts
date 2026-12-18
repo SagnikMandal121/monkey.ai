@@ -39,4 +39,10 @@ export interface Store {
   sumUsageSecondsSince(userId: string, since: Date): Promise<number>;
   getSubscription(userId: string): Promise<Subscription | undefined>;
   setSubscription(sub: Subscription): Promise<void>;
+
+  listDevices(userId: string): Promise<Device[]>;
+  revokeDevice(deviceId: string): Promise<void>;
+  isDeviceRevoked(deviceId: string): Promise<boolean>;
+  hasProcessedEvent(eventId: string): Promise<boolean>;
+  markEventProcessed(eventId: string): Promise<void>;
 }

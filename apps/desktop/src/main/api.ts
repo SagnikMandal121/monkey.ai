@@ -43,6 +43,21 @@ export class ApiClient {
     return handle(res);
   }
 
+  async listDevices(): Promise<{
+    devices: Array<{ id: string; name: string; current: boolean; revoked: boolean }>;
+  }> {
+    const res = await fetch(`${this.baseUrl}/v1/devices`, { headers: this.authHeaders() });
+    return handle(res);
+  }
+
+  async revokeDevice(id: string): Promise<{ revoked: boolean; id: string }> {
+    const res = await fetch(`${this.baseUrl}/v1/devices/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: this.authHeaders(),
+    });
+    return handle(res);
+  }
+
   async me(): Promise<any> {
     const res = await fetch(`${this.baseUrl}/v1/me`, { headers: this.authHeaders() });
     return handle(res);

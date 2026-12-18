@@ -39,6 +39,8 @@ function createSettingsWindow(): void {
       preload: path.join(__dirname, '../preload/preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      devTools: !app.isPackaged,
     },
   });
   settingsWin.loadFile(path.join(__dirname, '../../dist/index.html'));
@@ -61,6 +63,12 @@ function createOverlayWindow(): void {
     skipTaskbar: true,
     focusable: false,
     show: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      devTools: false,
+    },
   });
   overlayWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(OVERLAY_HTML));
   const area = screen.getPrimaryDisplay().workArea;
@@ -219,6 +227,30 @@ function registerIpc(): void {
     return getPublic();
   });
 
+  ipcMain.handle('auth:logoutAll', async () => {
+    const cfg = getStored();
+    const token = getToken();
+    if (token) {
+      const client = new ApiClient(cfg.apiBaseUrl, token);
+      try {
+        const list = await client.listDevices();
+        for (const d of list.devices) {
+          if (!d.revoked) {
+            try {
+              await client.revokeDevice(d.id);
+            } catch {
+              /* continue revoking the rest */
+            }
+          }
+        }
+      } catch {
+        /* best-effort: still clear the local session */
+      }
+    }
+    setToken(undefined);
+    return getPublic();
+  });
+
   ipcMain.handle('transcribe', async (_e, wav: ArrayBuffer, opts: RecordingOptions) => {
     const tmp = path.join(os.tmpdir(), `monkey-${Date.now()}.wav`);
     fs.writeFileSync(tmp, Buffer.from(wav));
@@ -315,6 +347,14 @@ function registerProtocol(): void {
   }
 }
 
+function registerWebContentsHardening(): void {
+  app.on('web-contents-created', (_event, contents) => {
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    contents.on('will-navigate', (event) => event.preventDefault());
+    contents.on('will-attach-webview', (event) => event.preventDefault());
+  });
+}
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
@@ -331,6 +371,8 @@ if (!gotSingleInstanceLock) {
     event.preventDefault();
     handleDeepLink(url);
   });
+
+  registerWebContentsHardening();
 
   app.whenReady().then(() => {
     registerProtocol();

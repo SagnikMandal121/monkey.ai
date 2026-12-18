@@ -185,4 +185,30 @@ export class FileStore implements Store {
     else this.state.subscriptions[idx] = sub;
     this.persist();
   }
+
+  async listDevices(userId: string): Promise<Device[]> {
+    return this.state.devices.filter((d) => d.userId === userId);
+  }
+
+  async revokeDevice(deviceId: string): Promise<void> {
+    if (!this.state.revokedDevices.includes(deviceId)) {
+      this.state.revokedDevices.push(deviceId);
+      this.persist();
+    }
+  }
+
+  async isDeviceRevoked(deviceId: string): Promise<boolean> {
+    return this.state.revokedDevices.includes(deviceId);
+  }
+
+  async hasProcessedEvent(eventId: string): Promise<boolean> {
+    return this.state.processedEvents.includes(eventId);
+  }
+
+  async markEventProcessed(eventId: string): Promise<void> {
+    if (!this.state.processedEvents.includes(eventId)) {
+      this.state.processedEvents.push(eventId);
+      this.persist();
+    }
+  }
 }

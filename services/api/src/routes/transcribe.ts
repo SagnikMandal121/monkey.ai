@@ -5,12 +5,25 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { authenticate } from '../auth/middleware';
 import { rateLimit } from '../rate-limit';
+import { z } from 'zod';
 import { badRequest, quotaExceeded } from '../errors';
 import { logEvent } from '../observability/logger';
 import type { Deps } from './deps';
 
 function startOfMonth(now = new Date()): Date {
   return new Date(now.getFullYear(), now.getMonth(), 1);
+}
+
+const TranscribeFields = z.object({
+  mode: z.enum(['english', 'roman', 'devanagari']).optional(),
+  style: z.enum(['default', 'email', 'message', 'notes']).optional(),
+  dictionary: z.string().max(4000).optional(),
+  instruction: z.string().max(2000).optional(),
+  language_code: z.string().max(16).optional(),
+});
+
+function blankToUndefined(value: unknown): unknown {
+  return typeof value === 'string' && value.trim() === '' ? undefined : value;
 }
 
 export async function registerTranscribe(app: FastifyInstance, deps: Deps): Promise<void> {
@@ -43,6 +56,21 @@ export async function registerTranscribe(app: FastifyInstance, deps: Deps): Prom
       if (!audioBuf || audioBuf.length === 0) {
         throw badRequest('missing_audio', 'Attach an audio file in the "file" field.');
       }
+      if (
+        audioBuf.length < 12 ||
+        audioBuf.toString('ascii', 0, 4) !== 'RIFF' ||
+        audioBuf.toString('ascii', 8, 12) !== 'WAVE'
+      ) {
+        throw badRequest('invalid_audio', 'Audio must be a WAV file (RIFF/WAVE header).');
+      }
+
+      const parsedFields = TranscribeFields.parse({
+        mode: blankToUndefined(fields.mode),
+        style: blankToUndefined(fields.style),
+        dictionary: blankToUndefined(fields.dictionary),
+        instruction: blankToUndefined(fields.instruction),
+        language_code: blankToUndefined(fields.language_code),
+      });
 
       const tmp = path.join(os.tmpdir(), `monkey-${randomUUID()}.wav`);
       fs.writeFileSync(tmp, audioBuf);
@@ -50,11 +78,11 @@ export async function registerTranscribe(app: FastifyInstance, deps: Deps): Prom
       let result;
       try {
         result = await transcriber(tmp, {
-          mode: fields.mode,
-          style: fields.style,
-          dictionary: fields.dictionary,
-          instruction: fields.instruction,
-          languageCode: fields.language_code,
+          mode: parsedFields.mode,
+          style: parsedFields.style,
+          dictionary: parsedFields.dictionary,
+          instruction: parsedFields.instruction,
+          languageCode: parsedFields.language_code,
         });
       } catch (err) {
         metrics.recordProviderFailure();

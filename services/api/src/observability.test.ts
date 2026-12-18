@@ -30,6 +30,13 @@ afterEach(async () => {
   if (app) await app.close();
 });
 
+function wav(size = 44): Buffer {
+  const b = Buffer.alloc(size);
+  b.write('RIFF', 0, 'ascii');
+  b.write('WAVE', 8, 'ascii');
+  return b;
+}
+
 function multipart(buf: Buffer, fields: Record<string, string> = {}) {
   const boundary = '----monkeyboundary123';
   const chunks: Buffer[] = [];
@@ -119,7 +126,7 @@ describe('observability', () => {
       payload: { email: 'a@b.com' },
     });
     const token = auth.json().token;
-    const mp = multipart(Buffer.from('fake-audio'), { mode: 'english' });
+    const mp = multipart(wav(), { mode: 'english' });
     const res = await app.inject({
       method: 'POST',
       url: '/v1/transcribe',

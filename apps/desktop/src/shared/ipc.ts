@@ -53,6 +53,7 @@ export interface MonkeyBridge {
   saveConfig(partial: Partial<PublicConfig>): Promise<PublicConfig>;
   login(email: string): Promise<PublicConfig>;
   logout(): Promise<PublicConfig>;
+  logoutAll(): Promise<PublicConfig>;
   transcribe(wav: ArrayBuffer, opts: RecordingOptions): Promise<TranscribeResponse>;
   onRecordingStart(cb: () => void): void;
   onRecordingStop(cb: () => void): void;

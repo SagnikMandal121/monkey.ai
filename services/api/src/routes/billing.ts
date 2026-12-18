@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate } from '../auth/middleware';
@@ -39,6 +40,17 @@ async function go(){
 </body></html>`;
 }
 
+const WEBHOOK_MAX_AGE_SECONDS = 600;
+
+function webhookEventId(req: any, raw: string): string {
+  const headerId = req.headers['x-razorpay-event-id'];
+  if (typeof headerId === 'string' && headerId.trim()) return headerId.trim();
+  const body = req.body;
+  if (body && typeof body.id === 'string' && body.id) return body.id;
+  if (body && typeof body.event_id === 'string' && body.event_id) return body.event_id;
+  return 'sha256:' + crypto.createHash('sha256').update(raw).digest('hex');
+}
+
 export async function registerBilling(app: FastifyInstance, deps: Deps): Promise<void> {
   const { store, config, billing } = deps;
   const preHandler = authenticate(store, config);
@@ -72,11 +84,26 @@ export async function registerBilling(app: FastifyInstance, deps: Deps): Promise
 
   app.post('/v1/webhooks/razorpay', async (req) => {
     const sig = (req.headers['x-razorpay-signature'] as string | undefined) ?? null;
-    const raw = (req as any).rawBody ?? '';
+    const raw = ((req as any).rawBody as string | undefined) ?? '';
     if (!billing.verifyWebhook(raw, sig)) {
       throw new ApiError(400, 'invalid_signature', 'Invalid webhook signature.');
     }
-    await billing.applyEvent(req.body, store);
+
+    const body = req.body as any;
+    const createdAt = typeof body?.created_at === 'number' ? body.created_at : undefined;
+    if (createdAt !== undefined) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (nowSec - createdAt > WEBHOOK_MAX_AGE_SECONDS) {
+        throw new ApiError(400, 'stale_webhook', 'Webhook timestamp is outside the replay window.');
+      }
+    }
+
+    const eventId = webhookEventId(req, raw);
+    if (await store.hasProcessedEvent(eventId)) {
+      return { received: true, duplicate: true };
+    }
+    await billing.applyEvent(body, store);
+    await store.markEventProcessed(eventId);
     return { received: true };
   });
 

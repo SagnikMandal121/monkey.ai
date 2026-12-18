@@ -91,6 +91,10 @@ export function App() {
     setConfig(await window.monkey.logout());
   };
 
+  const logoutAll = async () => {
+    setConfig(await window.monkey.logoutAll());
+  };
+
   const save = async (partial: Partial<PublicConfig>) => {
     const c = await window.monkey.saveConfig(partial);
     setConfig(c);
@@ -155,9 +159,14 @@ export function App() {
         <div className="row">
           <label>Account</label>
           {config.hasToken ? (
-            <button className="secondary" onClick={logout}>
-              Sign out
-            </button>
+            <>
+              <button className="secondary" onClick={logout}>
+                Sign out
+              </button>
+              <button className="secondary" onClick={logoutAll}>
+                Sign out all
+              </button>
+            </>
           ) : null}
         </div>
         {config.hasToken ? (

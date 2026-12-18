@@ -22,6 +22,9 @@ export function authenticate(store: Store, config: ApiConfig) {
     if (!device || device.userId !== payload.sub) {
       throw unauthorized('invalid_token', 'Unknown device.');
     }
+    if (await store.isDeviceRevoked(device.id)) {
+      throw unauthorized('token_revoked', 'This device has been signed out.');
+    }
     req.auth = { userId: payload.sub, deviceId: device.id };
   };
 }

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { authenticate } from '../auth/middleware';
-import { unauthorized } from '../errors';
+import { ApiError, unauthorized } from '../errors';
 import type { Deps } from './deps';
 
 function startOfMonth(now = new Date()): Date {
@@ -47,5 +47,32 @@ export async function registerAccount(app: FastifyInstance, deps: Deps): Promise
       minutesIncluded,
       secondsUsed: usedSeconds,
     };
+  });
+
+  app.get('/v1/devices', { preHandler }, async (req) => {
+    const auth = req.auth!;
+    const devices = await store.listDevices(auth.userId);
+    const out = [];
+    for (const d of devices) {
+      out.push({
+        id: d.id,
+        name: d.name,
+        createdAt: d.createdAt,
+        current: d.id === auth.deviceId,
+        revoked: await store.isDeviceRevoked(d.id),
+      });
+    }
+    return { devices: out };
+  });
+
+  app.delete('/v1/devices/:id', { preHandler }, async (req) => {
+    const auth = req.auth!;
+    const id = (req.params as { id: string }).id;
+    const device = await store.getDevice(id);
+    if (!device || device.userId !== auth.userId) {
+      throw new ApiError(404, 'device_not_found', 'Device not found.');
+    }
+    await store.revokeDevice(id);
+    return { revoked: true, id };
   });
 }

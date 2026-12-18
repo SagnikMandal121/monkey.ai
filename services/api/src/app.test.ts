@@ -23,6 +23,13 @@ const fakeTranscriber: Transcriber = async () => ({
   usage: { audio_duration_s: 2, provider: 'mock' },
 });
 
+function wav(size = 44): Buffer {
+  const b = Buffer.alloc(size);
+  b.write('RIFF', 0, 'ascii');
+  b.write('WAVE', 8, 'ascii');
+  return b;
+}
+
 function multipart(
   filename: string | null,
   fileBuf: Buffer,
@@ -106,7 +113,7 @@ describe('api', () => {
 
   it('transcribes and meters usage', async () => {
     const token = await authToken(app);
-    const { payload, headers } = multipart('a.wav', Buffer.from('fake-audio'), { mode: 'english' });
+    const { payload, headers } = multipart('a.wav', wav(), { mode: 'english' });
     const res = await app.inject({
       method: 'POST',
       url: '/v1/transcribe',
@@ -148,7 +155,7 @@ describe('fair-use cap', () => {
       config: { ...baseConfig, freeMinutes: 2 / 60 }, // 2 seconds
     });
     const token = await authToken(app2);
-    const mk = () => multipart('a.wav', Buffer.from('x'));
+    const mk = () => multipart('a.wav', wav());
 
     const first = await app2.inject({
       method: 'POST',

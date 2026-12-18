@@ -6,6 +6,7 @@ const bridge: MonkeyBridge = {
   saveConfig: (partial) => ipcRenderer.invoke('config:save', partial),
   login: (email) => ipcRenderer.invoke('auth:login', email),
   logout: () => ipcRenderer.invoke('auth:logout'),
+  logoutAll: () => ipcRenderer.invoke('auth:logoutAll'),
   transcribe: (wav, opts: RecordingOptions) => ipcRenderer.invoke('transcribe', wav, opts),
   onRecordingStart: (cb) => {
     ipcRenderer.on('recording:start', () => cb());
