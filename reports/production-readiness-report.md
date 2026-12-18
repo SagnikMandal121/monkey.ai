@@ -33,6 +33,10 @@ Completing the next phase will advance global readiness to **86% (8.6 / 10)** (*
 └───────────────────────────────────────┴──────────────┴──────────────┴──────────────┘
 ```
 
+> **Zero-dependency path (see §5):** using **only** steps that require no external accounts, certificates, keys, hosting or services, overall readiness rises **55% → 75% (7.5/10, +20 pts)**. The remaining gap to the 86%+ target is gated by external items (certs, live Razorpay, Postgres/hosting, macOS runner, real eval corpus, APM DSN, legal review).
+>
+> Scoring basis: overall = simple mean of the 9 dynamic scores (1 dynamic point ≈ +0.11 overall ≈ +1.1 pts on the 100-scale).
+
 ---
 
 ## 2. Dynamic-by-Dynamic Audit
@@ -292,3 +296,87 @@ The immediate next phase focuses on **Architecture Hardening, Persistence & Onbo
 
 3. **Target Completion Rating:**
    - **Overall Readiness:** Increases from **55% → 86%** (+31%).
+
+---
+
+## 5. Immediate Zero-Dependency Steps & Rating Impact
+
+**Definition:** steps implementable **now, in-repo**, with **no new external dependency** — no accounts, certificates, API keys, hosting, SMS/email providers, app-store/AEM accounts, hardware, or legal counsel. Only code/config/docs using existing tooling (Node, npm deps already installed, Fastify/Electron/React, plain HTML, GitHub Actions YAML).
+
+### 5.1 Projected score after all zero-dependency steps
+
+| Dynamic | Current | Zero-dep target | Δ (aspect) | ≈ Overall contribution |
+|---|---:|---:|---:|---:|
+| 1. Core Speech & Cleanup Engine | 8.5 | 9.0 | +0.5 | +0.06 |
+| 2. Backend API & Microservices | 7.0 | 8.2 | +1.2 | +0.13 |
+| 3. Database & State Persistence | 3.0 | 7.5 | +4.5 | +0.50 |
+| 4. Authentication & Security | 6.0 | 8.0 | +2.0 | +0.22 |
+| 5. Billing, Entitlements & Metering | 6.5 | 7.0 | +0.5 | +0.06 |
+| 6. Desktop Client & UX | 7.5 | 8.8 | +1.3 | +0.14 |
+| 7. Web Application & Portal | 1.0 | 5.0 | +4.0 | +0.44 |
+| 8. Packaging, Distribution & Updates | 6.5 | 7.5 | +1.0 | +0.11 |
+| 9. Ops, Observability & Compliance | 4.0 | 6.5 | +2.5 | +0.28 |
+| **OVERALL (mean)** | **5.5 / 10 (55%)** | **7.5 / 10 (75%)** | **+2.0 avg** | **+1.94 / +20 pts** |
+
+### 5.2 Steps (all zero external dependency) with estimated rating increase
+
+| ID | Step | Dynamic | Est. aspect Δ | Est. overall Δ |
+|---|---|---|---:|---:|
+| **A1** | **`FileStore`** behind the existing `Store` interface: JSON file in a data dir, atomic write (tmp+rename), loaded on boot; swap into `buildApp`. Fixes restart data loss (users/devices/usage/subs survive). | Persistence | +4.0 | **+0.44** |
+| **A2** | Corruption-safe load (backup + recover), `DATA_PATH` env, startup sweep of stale `monkey-*.wav` temp files. | Persistence | +0.5 | +0.06 |
+| **B1** | **Zero-dep static portal** served by the API (plain HTML/CSS/JS, no framework): landing, pricing, subscribe button calling existing `/v1/billing/checkout`, `/billing` upgrade, install/download CTA. | Web | +3.0 | **+0.33** |
+| **B2** | **Deep-link auth**: desktop registers `monkeyai://`, `POST /v1/auth/deeplink` exchanges a one-time code → device token; portal "Open app" button. | Web | +1.0 | +0.11 |
+| **C1** | **Electron hardening**: strict CSP meta in renderer; deny `setWindowOpenHandler`/`will-navigate`; disable devtools in packaged builds; `app.requestSingleInstanceLock()` (fixes duplicate hotkey conflicts). | Auth/Security | +0.7 | +0.08 |
+| **C2** | **Input validation**: zod on transcribe form fields (mode/style/instruction/dictionary size), audio WAV magic-byte + size check, multipart field/piece caps. | Auth/Security | +0.6 | +0.07 |
+| **C3** | **Token revocation**: store revoked device ids; `GET /v1/devices` + `DELETE /v1/devices/:id`; middleware rejects revoked; desktop "sign out all". | Auth/Security | +0.4 | +0.04 |
+| **C4** | **Webhook idempotency + replay window**: store processed event ids; reject events older than a timestamp window. | Auth/Security | +0.3 | +0.03 |
+| **D1** | **Structured logs + request IDs**: JSON lines with method/path/status/latency; per-request id echoed in errors; ASR vs cleanup timing split. | Ops/Obs | +0.9 | +0.10 |
+| **D2** | **Metrics endpoint**: in-process counters + `GET /v1/metrics` (requests, errors, 402s, provider failures/degraded, p50/p95); log-threshold alerts documented. | Ops/Obs | +0.9 | +0.10 |
+| **D3** | **Compliance drafts**: `TERMS.md`, `PRIVACY.md` (audio deleted after request; subprocessors Sarvam/OpenAI/Deepgram; opt-in telemetry; DPDP note), `SECURITY.md` contact. *(Templates; counsel review still external.)* | Ops/Obs | +0.7 | +0.08 |
+| **E1** | **UX polish**: first-run onboarding (server → sign in → test hotkey), usage/quota display from `/v1/me`, copy button, actionable error mapping, disable Record when signed out. | Desktop/UX | +0.8 | +0.09 |
+| **E2** | **Microphone selector**: `enumerateDevices()` dropdown + remembered `deviceId` (Web Audio, no new dep). | Desktop/UX | +0.3 | +0.03 |
+| **E3** | **Audio cues**: start/stop/done tones generated via WebAudio oscillator (no assets/deps). | Desktop/UX | +0.2 | +0.02 |
+| **F1** | **API resilience**: fail-fast env validation at boot (`SARVAM_API_KEY`, `JWT_SECRET` in prod), graceful SIGTERM/SIGINT close, `unhandledRejection`/`uncaughtException` handlers. | Backend API | +0.5 | +0.06 |
+| **F2** | **API hardening**: CORS allowlist config, body/multipart limits, detailed `/v1/health` (storage mode, provider configured). | Backend API | +0.4 | +0.04 |
+| **F3** | **Deploy prep files only**: `Dockerfile`, `.dockerignore`, `fly.toml`/`render.yaml` templates, `.env.production.example`. *(Hosting account is external.)* | Backend API | +0.3 | +0.03 |
+| **G1** | **Prompt/edge tests**: number/₹/name/mixed-script cases, `dictionary.sounds_like` parsing, snapshot tests for all 3 modes × 4 styles. | Engine | +0.3 | +0.03 |
+| **G2** | **Eval fixtures**: committed `manifest` + synthetic text fixtures + scorer unit tests (real-audio corpus still external). | Engine | +0.2 | +0.02 |
+| **H1** | **Release polish**: CHANGELOG, version-bump helper, release-notes template, CI artifact verification, `workflow_dispatch` dry-run. | Packaging | +1.0 | +0.11 |
+| **I1** | **Billing edges**: `subscription.pending` / `payment.failed` / `subscription.cancelled` handlers, entitlement reconciliation endpoint, idempotency (shared with C4). *(Checkout endpoints `/v1/billing/subscribe`, `/v1/billing/checkout`, and `/billing` already exist.)* | Billing | +0.5 | +0.06 |
+
+### 5.3 Cumulative score progression (implementing in this order)
+
+| Wave | Steps | Overall (/10) | On 100-scale | Gain |
+|---|---|---:|---:|---:|
+| Start | — | 5.6 | 56% | — |
+| 1 | A1–A2 (file persistence) | 6.1 | 61% | **+6** |
+| 2 | B1–B2 (static portal + deep-link) | 6.5 | 65% | +4 |
+| 3 | D1–D3 (logs, metrics, legal drafts) | 6.8 | 68% | +3 |
+| 4 | C1–C4 (security hardening + idempotency) | 7.0 | 70% | +2 |
+| 5 | E1–E3 (UX polish, mic picker, tones) | 7.1 | 71% | +1 |
+| 6 | F1–F3 (API resilience + deploy prep) | 7.3 | 73% | +2 |
+| 7 | H1 (release polish) | 7.4 | 74% | +1 |
+| 8 | G1–G2 (engine tests/fixtures) | 7.4 | 74% | +0.5 |
+| 9 | I1 (billing edge handlers) | 7.5 | 75% | +0.5 |
+| **Total** | | **7.5** | **75%** | **+20 pts** |
+
+### 5.4 What remains above 75% (still blocked on external inputs)
+
+| Item | External requirement | Dynamic | Est. uplift |
+|---|---|---|---|
+| Prisma + PostgreSQL | DB connection string / hosted Postgres | Persistence | +1.0 |
+| Live Razorpay | Live keys + plan + public HTTPS webhook | Billing | +1.5–1.8 |
+| Code-signing / notarization | Windows EV cert; Apple Developer + notarization | Packaging | +1.5–2.0 |
+| macOS runner verify | A Mac / macOS CI run | Packaging / Desktop | +0.5–1.0 |
+| Real Hinglish eval corpus | 40–80 recorded clips + references | Engine | +0.5–1.0 |
+| Sentry DSN / APM | Monitoring account | Ops | +0.5–1.0 |
+| Magic-link / OAuth | Email provider or OAuth app creds | Auth | +0.5–0.8 |
+| Legal review | Counsel review of ToS/Privacy/DPDP | Compliance | +0.5–1.0 |
+| Brand icon | Design asset | Packaging | minor |
+
+### 5.5 Acceptance & no-regression gate for every step
+- `npm run typecheck` → exit 0.
+- `npm test` → all green (currently 51; new tests added for A1 file-store persistence, C2 validation, C4 idempotency, D2 metrics, E2/E3 pure helpers).
+- `npm run build` → green; desktop `dist-electron` + renderer bundle OK.
+- No new secrets in git; `.env` remains ignored.
+- Local app still launches and the hotkey→mic→transcribe→paste loop works on Windows.
