@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assertProductionEnv, getApiConfig } from './config';
+import { assertProductionEnv, getApiConfig, getBillingEnv } from './config';
 
 describe('production env validation', () => {
   it('throws when required vars are missing in production', () => {
@@ -26,6 +26,30 @@ describe('production env validation', () => {
         JWT_SECRET: 'x',
         SARVAM_API_KEY: 'k',
         DATABASE_URL: 'postgresql://example/db',
+        RAZORPAY_KEY_ID: 'rzp_live',
+        RAZORPAY_KEY_SECRET: 'secret',
+        RAZORPAY_PLAN_ID: 'plan_live',
+        RAZORPAY_WEBHOOK_SECRET: 'whsec',
+      } as any)
+    ).not.toThrow();
+  });
+
+  it('requires Razorpay keys in production when billing is enabled', () => {
+    expect(() =>
+      assertProductionEnv({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'x',
+        SARVAM_API_KEY: 'k',
+        DATABASE_URL: 'postgresql://example/db',
+      } as any)
+    ).toThrow(/RAZORPAY_KEY_ID/);
+    expect(() =>
+      assertProductionEnv({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'x',
+        SARVAM_API_KEY: 'k',
+        DATABASE_URL: 'postgresql://example/db',
+        BILLING_ENABLED: 'false',
       } as any)
     ).not.toThrow();
   });
@@ -36,6 +60,7 @@ describe('production env validation', () => {
         NODE_ENV: 'production',
         JWT_SECRET: 'x',
         SARVAM_API_KEY: 'k',
+        BILLING_ENABLED: 'false',
       } as any)
     ).toThrow(/DATABASE_URL/);
     expect(() =>
@@ -43,6 +68,7 @@ describe('production env validation', () => {
         NODE_ENV: 'production',
         JWT_SECRET: 'x',
         SARVAM_API_KEY: 'k',
+        BILLING_ENABLED: 'false',
         STORE_BACKEND: 'file',
       } as any)
     ).not.toThrow();
@@ -134,5 +160,32 @@ describe('CORS config', () => {
     } finally {
       if (prev !== undefined) process.env.CORS_ORIGINS = prev;
     }
+  });
+});
+
+describe('billing env', () => {
+  it('reads Razorpay credentials and plan limits', () => {
+    const billing = getBillingEnv({
+      RAZORPAY_KEY_ID: 'rzp_k',
+      RAZORPAY_KEY_SECRET: 'rzp_s',
+      RAZORPAY_WEBHOOK_SECRET: 'whsec',
+      RAZORPAY_PLAN_ID: 'plan_1',
+      PLAN_PRICE_INR: '599',
+      PLAN_MINUTES: '1200',
+    } as any);
+    expect(billing).toMatchObject({
+      enabled: true,
+      keyId: 'rzp_k',
+      keySecret: 'rzp_s',
+      webhookSecret: 'whsec',
+      planId: 'plan_1',
+      priceInr: 599,
+      minutesIncluded: 1200,
+    });
+  });
+
+  it('is disabled when BILLING_ENABLED=false', () => {
+    expect(getBillingEnv({ BILLING_ENABLED: 'false' } as any).enabled).toBe(false);
+    expect(getBillingEnv({ BILLING_ENABLED: '0' } as any).enabled).toBe(false);
   });
 });

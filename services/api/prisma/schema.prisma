@@ -18,6 +18,7 @@ model User {
   devices      Device[]
   usage        UsageEvent[]
   subscription Subscription?
+  payments     Payment[]
 }
 
 model Device {
@@ -53,6 +54,19 @@ model Subscription {
   currentPeriodEnd       DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id          String   @id
+  userId      String
+  amountPaise Int
+  currency    String   @default("INR")
+  status      String
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model RevokedDevice {

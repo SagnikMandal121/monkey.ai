@@ -5,6 +5,7 @@ import { authenticate } from '../auth/middleware';
 import { ApiError, unauthorized } from '../errors';
 import type { Deps } from './deps';
 import { reconcileEntitlement } from '../billing/razorpay';
+import { buildInvoice, renderInvoiceHtml } from '../billing/invoice';
 
 const Checkout = z.object({ email: z.string().email() });
 
@@ -71,7 +72,34 @@ export async function registerBilling(app: FastifyInstance, deps: Deps): Promise
     if (!billing.isConfigured()) {
       throw new ApiError(503, 'billing_not_configured', 'Billing is not configured.');
     }
-    return billing.createSubscription(user.email);
+    return billing.createSubscription(user.email, { userId: user.id });
+  });
+
+  // Authenticated: list GST invoices for captured payments.
+  app.get('/v1/billing/invoices', { preHandler }, async (req) => {
+    const auth = req.auth!;
+    const user = await store.getUser(auth.userId);
+    if (!user) throw unauthorized();
+    const payments = await store.listPayments(auth.userId);
+    return {
+      invoices: payments.map((p) => buildInvoice(p, { userId: user.id, email: user.email })),
+    };
+  });
+
+  app.get('/v1/billing/invoices/:id', { preHandler }, async (req, reply) => {
+    const auth = req.auth!;
+    const id = (req.params as { id: string }).id;
+    const payment = await store.getPayment(id);
+    if (!payment || payment.userId !== auth.userId) {
+      throw new ApiError(404, 'invoice_not_found', 'Invoice not found.');
+    }
+    const user = await store.getUser(auth.userId);
+    const invoice = buildInvoice(payment, { userId: auth.userId, email: user?.email });
+    if ((req.query as { format?: string }).format === 'html') {
+      reply.type('text/html').send(renderInvoiceHtml(invoice));
+      return;
+    }
+    return invoice;
   });
 
   // Authenticated (desktop app): reconcile entitlement against local state.

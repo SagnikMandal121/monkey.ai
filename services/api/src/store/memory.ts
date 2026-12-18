@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Device, Store, Subscription, UsageEvent, User } from './types';
+import type { Device, Payment, Store, Subscription, UsageEvent, User } from './types';
 
 /** In-memory store for tests and local dev. Swap for Postgres in production. */
 export class MemoryStore implements Store {
@@ -9,6 +9,7 @@ export class MemoryStore implements Store {
   private devices = new Map<string, Device>();
   private usage: UsageEvent[] = [];
   private subs = new Map<string, Subscription>();
+  private payments = new Map<string, Payment>();
   private revoked = new Set<string>();
   private processed = new Set<string>();
 
@@ -61,6 +62,30 @@ export class MemoryStore implements Store {
 
   async setSubscription(sub: Subscription): Promise<void> {
     this.subs.set(sub.userId, sub);
+  }
+
+  async getSubscriptionByRazorpayId(razorpaySubscriptionId: string): Promise<Subscription | undefined> {
+    for (const sub of this.subs.values()) {
+      if (sub.razorpaySubscriptionId === razorpaySubscriptionId) return sub;
+    }
+    return undefined;
+  }
+
+  async recordPayment(payment: Payment): Promise<Payment> {
+    this.payments.set(payment.id, payment);
+    return payment;
+  }
+
+  async getPayment(paymentId: string): Promise<Payment | undefined> {
+    return this.payments.get(paymentId);
+  }
+
+  async listPayments(userId: string): Promise<Payment[]> {
+    const out: Payment[] = [];
+    for (const payment of this.payments.values()) {
+      if (payment.userId === userId) out.push(payment);
+    }
+    return out;
   }
 
   async listDevices(userId: string): Promise<Device[]> {

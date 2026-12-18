@@ -24,8 +24,19 @@ export interface Subscription {
   plan: 'free' | 'pro';
   status: 'active' | 'past_due' | 'canceled';
   minutesIncluded: number;
+  razorpaySubscriptionId?: string;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+}
+
+export interface Payment {
+  /** Razorpay payment id. */
+  id: string;
+  userId: string;
+  amountPaise: number;
+  currency: string;
+  status: string;
+  createdAt: Date;
 }
 
 export interface Store {
@@ -39,6 +50,10 @@ export interface Store {
   sumUsageSecondsSince(userId: string, since: Date): Promise<number>;
   getSubscription(userId: string): Promise<Subscription | undefined>;
   setSubscription(sub: Subscription): Promise<void>;
+  getSubscriptionByRazorpayId(razorpaySubscriptionId: string): Promise<Subscription | undefined>;
+  recordPayment(payment: Payment): Promise<Payment>;
+  getPayment(paymentId: string): Promise<Payment | undefined>;
+  listPayments(userId: string): Promise<Payment[]>;
 
   listDevices(userId: string): Promise<Device[]>;
   revokeDevice(deviceId: string): Promise<void>;

@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Device, Store, Subscription, UsageEvent, User } from './types';
+import type { Device, Payment, Store, Subscription, UsageEvent, User } from './types';
 
 interface State {
   users: User[];
   devices: Device[];
   usage: UsageEvent[];
   subscriptions: Subscription[];
+  payments: Payment[];
   // Reserved for later phases (revocation, webhook idempotency).
   revokedDevices: string[];
   processedEvents: string[];
@@ -19,6 +20,7 @@ function emptyState(): State {
     devices: [],
     usage: [],
     subscriptions: [],
+    payments: [],
     revokedDevices: [],
     processedEvents: [],
   };
@@ -57,13 +59,29 @@ function fromSerialized(raw: any): State {
     }));
   }
   if (Array.isArray(raw.subscriptions)) {
-    s.subscriptions = raw.subscriptions.map((x: any) => ({
-      userId: String(x.userId),
-      plan: (x.plan === 'pro' ? 'pro' : 'free') as Subscription['plan'],
-      status: (x.status === 'past_due' || x.status === 'canceled' ? x.status : 'active') as Subscription['status'],
-      minutesIncluded: Number(x.minutesIncluded) || 0,
-      currentPeriodStart: toDate(x.currentPeriodStart),
-      currentPeriodEnd: toDate(x.currentPeriodEnd),
+    s.subscriptions = raw.subscriptions.map((x: any) => {
+      const sub: Subscription = {
+        userId: String(x.userId),
+        plan: (x.plan === 'pro' ? 'pro' : 'free') as Subscription['plan'],
+        status: (x.status === 'past_due' || x.status === 'canceled' ? x.status : 'active') as Subscription['status'],
+        minutesIncluded: Number(x.minutesIncluded) || 0,
+        currentPeriodStart: toDate(x.currentPeriodStart),
+        currentPeriodEnd: toDate(x.currentPeriodEnd),
+      };
+      if (typeof x.razorpaySubscriptionId === 'string' && x.razorpaySubscriptionId) {
+        sub.razorpaySubscriptionId = x.razorpaySubscriptionId;
+      }
+      return sub;
+    });
+  }
+  if (Array.isArray(raw.payments)) {
+    s.payments = raw.payments.map((p: any) => ({
+      id: String(p.id),
+      userId: String(p.userId),
+      amountPaise: Number(p.amountPaise) || 0,
+      currency: String(p.currency ?? 'INR'),
+      status: String(p.status ?? 'captured'),
+      createdAt: toDate(p.createdAt),
     }));
   }
   if (Array.isArray(raw.revokedDevices)) s.revokedDevices = raw.revokedDevices.map(String);
@@ -82,6 +100,7 @@ function toSerializable(state: State) {
       currentPeriodStart: s.currentPeriodStart.toISOString(),
       currentPeriodEnd: s.currentPeriodEnd.toISOString(),
     })),
+    payments: state.payments.map((p) => ({ ...p, createdAt: p.createdAt.toISOString() })),
     revokedDevices: state.revokedDevices,
     processedEvents: state.processedEvents,
   };
@@ -184,6 +203,26 @@ export class FileStore implements Store {
     if (idx === -1) this.state.subscriptions.push(sub);
     else this.state.subscriptions[idx] = sub;
     this.persist();
+  }
+
+  async getSubscriptionByRazorpayId(razorpaySubscriptionId: string): Promise<Subscription | undefined> {
+    return this.state.subscriptions.find((s) => s.razorpaySubscriptionId === razorpaySubscriptionId);
+  }
+
+  async recordPayment(payment: Payment): Promise<Payment> {
+    const idx = this.state.payments.findIndex((p) => p.id === payment.id);
+    if (idx === -1) this.state.payments.push(payment);
+    else this.state.payments[idx] = payment;
+    this.persist();
+    return payment;
+  }
+
+  async getPayment(paymentId: string): Promise<Payment | undefined> {
+    return this.state.payments.find((p) => p.id === paymentId);
+  }
+
+  async listPayments(userId: string): Promise<Payment[]> {
+    return this.state.payments.filter((p) => p.userId === userId);
   }
 
   async listDevices(userId: string): Promise<Device[]> {

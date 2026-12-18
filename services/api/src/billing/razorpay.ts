@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
-import type { Store, Subscription } from '../store/types';
+import type { Store, Subscription, User } from '../store/types';
 
 export interface BillingEnv {
+  enabled?: boolean;
   keyId?: string;
   keySecret?: string;
   webhookSecret?: string;
@@ -10,22 +11,18 @@ export interface BillingEnv {
   minutesIncluded: number;
 }
 
-export function getBillingEnv(): BillingEnv {
-  return {
-    keyId: process.env.RAZORPAY_KEY_ID,
-    keySecret: process.env.RAZORPAY_KEY_SECRET,
-    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
-    planId: process.env.RAZORPAY_PLAN_ID,
-    priceInr: Number(process.env.PLAN_PRICE_INR) || 499,
-    minutesIncluded: Number(process.env.PLAN_MINUTES) || 1000,
-  };
+export interface CreateSubscriptionOptions {
+  userId?: string;
 }
 
 export interface BillingService {
   priceInr: number;
   minutesIncluded: number;
   isConfigured(): boolean;
-  createSubscription(email: string): Promise<{ subscriptionId: string; shortUrl: string }>;
+  createSubscription(
+    email: string,
+    opts?: CreateSubscriptionOptions
+  ): Promise<{ subscriptionId: string; shortUrl: string }>;
   verifyWebhook(rawBody: string, signature: string | null): boolean;
   applyEvent(event: any, store: Store): Promise<void>;
 }
@@ -69,11 +66,21 @@ export class RazorpayBilling implements BillingService {
   }
 
   isConfigured(): boolean {
-    return !!(this.env.keyId && this.env.keySecret && this.env.planId);
+    return !!(
+      this.env.enabled !== false &&
+      this.env.keyId &&
+      this.env.keySecret &&
+      this.env.planId
+    );
   }
 
-  async createSubscription(email: string): Promise<{ subscriptionId: string; shortUrl: string }> {
+  async createSubscription(
+    email: string,
+    opts: CreateSubscriptionOptions = {}
+  ): Promise<{ subscriptionId: string; shortUrl: string }> {
     const auth = Buffer.from(`${this.env.keyId}:${this.env.keySecret}`).toString('base64');
+    const notes: Record<string, string> = { email };
+    if (opts.userId) notes.userId = opts.userId;
     const res = await fetch('https://api.razorpay.com/v1/subscriptions', {
       method: 'POST',
       headers: { Authorization: `Basic ${auth}`, 'content-type': 'application/json' },
@@ -82,7 +89,7 @@ export class RazorpayBilling implements BillingService {
         customer_notify: 1,
         quantity: 1,
         total_count: 120, // 10 years of monthly cycles; cancel anytime
-        notes: { email },
+        notes,
       }),
     });
     const data = await fetchJson(res);
@@ -94,17 +101,63 @@ export class RazorpayBilling implements BillingService {
     return verifyRazorpaySignature(rawBody, signature, this.env.webhookSecret);
   }
 
+  private async resolveUser(
+    store: Store,
+    email: string | undefined,
+    userId: string | undefined,
+    subscriptionId: string | undefined
+  ): Promise<User | undefined> {
+    if (email) return store.upsertUserByEmail(email);
+    if (userId) {
+      const byId = await store.getUser(userId);
+      if (byId) return byId;
+    }
+    if (subscriptionId) {
+      const sub = await store.getSubscriptionByRazorpayId(subscriptionId);
+      if (sub) return store.getUser(sub.userId);
+    }
+    return undefined;
+  }
+
   async applyEvent(event: any, store: Store): Promise<void> {
     const type = event?.event as string | undefined;
+    if (!type) return;
     const subEntity = event?.payload?.subscription?.entity;
     const payEntity = event?.payload?.payment?.entity;
-    const email =
-      (subEntity?.notes?.email as string | undefined) ||
-      (payEntity?.notes?.email as string | undefined);
-    if (!email) return;
+    const notes = (subEntity?.notes ?? payEntity?.notes ?? {}) as Record<string, string | undefined>;
+    const email = notes.email || (payEntity?.email as string | undefined);
+    const userIdFromNotes = notes.userId;
+    const subscriptionId =
+      (subEntity?.id as string | undefined) ||
+      (payEntity?.subscription_id as string | undefined);
 
-    const user = await store.upsertUserByEmail(email);
+    const user = await this.resolveUser(store, email, userIdFromNotes, subscriptionId);
+    if (!user) return;
+
+    if (type === 'payment.captured') {
+      const paymentId = payEntity?.id as string | undefined;
+      if (!paymentId) return;
+      await store.recordPayment({
+        id: String(paymentId),
+        userId: user.id,
+        amountPaise: Number(payEntity?.amount) || 0,
+        currency: String(payEntity?.currency || 'INR'),
+        status: String(payEntity?.status || 'captured'),
+        createdAt: payEntity?.created_at
+          ? new Date(Number(payEntity.created_at) * 1000)
+          : new Date(),
+      });
+      const existingSub = await store.getSubscription(user.id);
+      if (existingSub && subscriptionId && !existingSub.razorpaySubscriptionId) {
+        await store.setSubscription({ ...existingSub, razorpaySubscriptionId: subscriptionId });
+      }
+      return;
+    }
+
     const existing = await store.getSubscription(user.id);
+    const rzpSubId = subscriptionId ?? existing?.razorpaySubscriptionId;
+    const attach = (sub: Subscription): Subscription =>
+      rzpSubId ? { ...sub, razorpaySubscriptionId: rzpSubId } : sub;
 
     if (
       type === 'subscription.activated' ||
@@ -115,36 +168,57 @@ export class RazorpayBilling implements BillingService {
       const end = subEntity?.current_end
         ? new Date(subEntity.current_end * 1000)
         : new Date(now.getTime() + 30 * 86400000);
-      await store.setSubscription({
-        userId: user.id,
-        plan: 'pro',
-        status: 'active',
-        minutesIncluded: this.env.minutesIncluded,
-        currentPeriodStart: now,
-        currentPeriodEnd: end,
-      });
-    } else if (type === 'subscription.pending' || type === 'payment.failed') {
-      await store.setSubscription({
-        userId: user.id,
-        plan: existing?.plan ?? 'pro',
-        status: 'past_due',
-        minutesIncluded: existing?.minutesIncluded ?? this.env.minutesIncluded,
-        currentPeriodStart: existing?.currentPeriodStart ?? new Date(),
-        currentPeriodEnd: existing?.currentPeriodEnd ?? new Date(),
-      });
+      await store.setSubscription(
+        attach({
+          userId: user.id,
+          plan: 'pro',
+          status: 'active',
+          minutesIncluded: this.env.minutesIncluded,
+          currentPeriodStart: now,
+          currentPeriodEnd: end,
+        })
+      );
+    } else if (type === 'subscription.pending' || type === 'payment.failed' || type === 'subscription.paused') {
+      await store.setSubscription(
+        attach({
+          userId: user.id,
+          plan: existing?.plan ?? 'pro',
+          status: 'past_due',
+          minutesIncluded: existing?.minutesIncluded ?? this.env.minutesIncluded,
+          currentPeriodStart: existing?.currentPeriodStart ?? new Date(),
+          currentPeriodEnd: existing?.currentPeriodEnd ?? new Date(),
+        })
+      );
+    } else if (type === 'subscription.resumed') {
+      const now = new Date();
+      const end = subEntity?.current_end
+        ? new Date(subEntity.current_end * 1000)
+        : existing?.currentPeriodEnd ?? new Date(now.getTime() + 30 * 86400000);
+      await store.setSubscription(
+        attach({
+          userId: user.id,
+          plan: 'pro',
+          status: 'active',
+          minutesIncluded: existing?.minutesIncluded ?? this.env.minutesIncluded,
+          currentPeriodStart: existing?.currentPeriodStart ?? now,
+          currentPeriodEnd: end,
+        })
+      );
     } else if (
       type === 'subscription.cancelled' ||
       type === 'subscription.halted' ||
       type === 'subscription.completed'
     ) {
-      await store.setSubscription({
-        userId: user.id,
-        plan: 'pro',
-        status: 'canceled',
-        minutesIncluded: existing?.minutesIncluded ?? this.env.minutesIncluded,
-        currentPeriodStart: existing?.currentPeriodStart ?? new Date(),
-        currentPeriodEnd: existing?.currentPeriodEnd ?? new Date(),
-      });
+      await store.setSubscription(
+        attach({
+          userId: user.id,
+          plan: 'pro',
+          status: 'canceled',
+          minutesIncluded: existing?.minutesIncluded ?? this.env.minutesIncluded,
+          currentPeriodStart: existing?.currentPeriodStart ?? new Date(),
+          currentPeriodEnd: existing?.currentPeriodEnd ?? new Date(),
+        })
+      );
     }
   }
 }

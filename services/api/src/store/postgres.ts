@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import type { Device, Store, Subscription, UsageEvent, User } from './types';
+import type { Device, Payment, Store, Subscription, UsageEvent, User } from './types';
 
 type SubscriptionRow = {
   userId: string;
@@ -21,10 +21,7 @@ function toSubscription(row: SubscriptionRow): Subscription {
     currentPeriodStart: row.currentPeriodStart,
     currentPeriodEnd: row.currentPeriodEnd,
   };
-  if (row.razorpaySubscriptionId) {
-    (sub as Subscription & { razorpaySubscriptionId?: string }).razorpaySubscriptionId =
-      row.razorpaySubscriptionId;
-  }
+  if (row.razorpaySubscriptionId) sub.razorpaySubscriptionId = row.razorpaySubscriptionId;
   return sub;
 }
 
@@ -87,6 +84,7 @@ export class PrismaStore implements Store {
       plan: sub.plan,
       status: sub.status,
       minutesIncluded: sub.minutesIncluded,
+      razorpaySubscriptionId: sub.razorpaySubscriptionId ?? null,
       currentPeriodStart: sub.currentPeriodStart,
       currentPeriodEnd: sub.currentPeriodEnd,
     };
@@ -95,6 +93,35 @@ export class PrismaStore implements Store {
       update: fields,
       create: { userId: sub.userId, ...fields },
     });
+  }
+
+  async getSubscriptionByRazorpayId(razorpaySubscriptionId: string): Promise<Subscription | undefined> {
+    const row = await this.prisma.subscription.findUnique({ where: { razorpaySubscriptionId } });
+    return row ? toSubscription(row) : undefined;
+  }
+
+  async recordPayment(payment: Payment): Promise<Payment> {
+    const fields = {
+      userId: payment.userId,
+      amountPaise: payment.amountPaise,
+      currency: payment.currency,
+      status: payment.status,
+      createdAt: payment.createdAt,
+    };
+    return this.prisma.payment.upsert({
+      where: { id: payment.id },
+      update: fields,
+      create: { id: payment.id, ...fields },
+    });
+  }
+
+  async getPayment(paymentId: string): Promise<Payment | undefined> {
+    const row = await this.prisma.payment.findUnique({ where: { id: paymentId } });
+    return row ?? undefined;
+  }
+
+  async listPayments(userId: string): Promise<Payment[]> {
+    return this.prisma.payment.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } });
   }
 
   async listDevices(userId: string): Promise<Device[]> {

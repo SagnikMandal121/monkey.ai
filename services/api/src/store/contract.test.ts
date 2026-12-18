@@ -49,7 +49,7 @@ function storeContract(name: string, make: () => Promise<Harness>): void {
       expect(await harness.store.sumUsageSecondsSince(user.id, new Date(Date.now() + 60_000))).toBe(0);
     });
 
-    it('round-trips a subscription', async () => {
+    it('round-trips a subscription and looks it up by razorpay id', async () => {
       const user = await harness.store.upsertUserByEmail('sub@contract.test');
       const start = new Date('2026-01-01T00:00:00.000Z');
       const end = new Date('2026-02-01T00:00:00.000Z');
@@ -58,6 +58,7 @@ function storeContract(name: string, make: () => Promise<Harness>): void {
         plan: 'pro',
         status: 'active',
         minutesIncluded: 1000,
+        razorpaySubscriptionId: `sub_contract_${randomUUID()}`,
         currentPeriodStart: start,
         currentPeriodEnd: end,
       });
@@ -66,6 +67,11 @@ function storeContract(name: string, make: () => Promise<Harness>): void {
       expect(sub?.minutesIncluded).toBe(1000);
       expect(sub?.currentPeriodStart).toBeInstanceOf(Date);
       expect(sub?.currentPeriodEnd.toISOString()).toBe(end.toISOString());
+      expect(sub?.razorpaySubscriptionId).toMatch(/^sub_contract_/);
+      const byRzp = await harness.store.getSubscriptionByRazorpayId(
+        sub!.razorpaySubscriptionId!
+      );
+      expect(byRzp?.userId).toBe(user.id);
 
       await harness.store.setSubscription({
         userId: user.id,
@@ -76,6 +82,25 @@ function storeContract(name: string, make: () => Promise<Harness>): void {
         currentPeriodEnd: end,
       });
       expect((await harness.store.getSubscription(user.id))?.status).toBe('canceled');
+    });
+
+    it('records and lists payments idempotently', async () => {
+      const user = await harness.store.upsertUserByEmail('payment@contract.test');
+      const paymentId = `pay_contract_${randomUUID()}`;
+      const payment = {
+        id: paymentId,
+        userId: user.id,
+        amountPaise: 49900,
+        currency: 'INR',
+        status: 'captured',
+        createdAt: new Date('2026-05-01T00:00:00.000Z'),
+      };
+      await harness.store.recordPayment(payment);
+      await harness.store.recordPayment({ ...payment, status: 'captured' });
+      expect((await harness.store.getPayment(paymentId))?.amountPaise).toBe(49900);
+      const list = await harness.store.listPayments(user.id);
+      expect(list.filter((p) => p.id === paymentId)).toHaveLength(1);
+      expect(list[0].createdAt).toBeInstanceOf(Date);
     });
 
     it('revokes a device idempotently', async () => {

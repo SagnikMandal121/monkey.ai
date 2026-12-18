@@ -1,6 +1,19 @@
 import path from 'node:path';
+import type { BillingEnv } from './billing/razorpay';
 
 export type StoreBackend = 'file' | 'postgres';
+
+export function getBillingEnv(env: NodeJS.ProcessEnv = process.env): BillingEnv {
+  return {
+    enabled: !(env.BILLING_ENABLED === 'false' || env.BILLING_ENABLED === '0'),
+    keyId: env.RAZORPAY_KEY_ID || undefined,
+    keySecret: env.RAZORPAY_KEY_SECRET || undefined,
+    webhookSecret: env.RAZORPAY_WEBHOOK_SECRET || undefined,
+    planId: env.RAZORPAY_PLAN_ID || undefined,
+    priceInr: Number(env.PLAN_PRICE_INR) || 499,
+    minutesIncluded: Number(env.PLAN_MINUTES) || 1000,
+  };
+}
 
 export interface ApiConfig {
   port: number;
@@ -14,6 +27,7 @@ export interface ApiConfig {
   dataPath: string;
   databaseUrl?: string;
   storeBackend?: StoreBackend;
+  billing?: BillingEnv;
   corsOrigins?: string[];
 }
 
@@ -41,6 +55,12 @@ export function assertProductionEnv(env: NodeJS.ProcessEnv = process.env): void 
   if (provider === 'openai' && !env.OPENAI_API_KEY) missing.push('OPENAI_API_KEY');
   if (provider === 'deepgram' && !env.DEEPGRAM_API_KEY) missing.push('DEEPGRAM_API_KEY');
   if (env.STORE_BACKEND !== 'file' && !env.DATABASE_URL) missing.push('DATABASE_URL');
+  if (env.BILLING_ENABLED !== 'false' && env.BILLING_ENABLED !== '0') {
+    if (!env.RAZORPAY_KEY_ID) missing.push('RAZORPAY_KEY_ID');
+    if (!env.RAZORPAY_KEY_SECRET) missing.push('RAZORPAY_KEY_SECRET');
+    if (!env.RAZORPAY_PLAN_ID) missing.push('RAZORPAY_PLAN_ID');
+    if (!env.RAZORPAY_WEBHOOK_SECRET) missing.push('RAZORPAY_WEBHOOK_SECRET');
+  }
   if (missing.length) {
     throw new Error(`Missing required production environment variables: ${missing.join(', ')}.`);
   }
@@ -68,6 +88,7 @@ export function getApiConfig(): ApiConfig {
     ),
     databaseUrl,
     storeBackend: backend,
+    billing: getBillingEnv(),
     corsOrigins: (process.env.CORS_ORIGINS || '')
       .split(',')
       .map((s) => s.trim())

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app';
@@ -37,6 +37,7 @@ function sign(body: string): string {
 let app: FastifyInstance;
 afterEach(async () => {
   if (app) await app.close();
+  vi.unstubAllGlobals();
 });
 
 async function authToken(a: FastifyInstance, email: string): Promise<string> {
@@ -104,5 +105,112 @@ describe('billing integration', () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain('Upgrade to monkey.ai Pro');
     expect(page.body).toContain('499');
+  });
+
+  it('records payment.captured and exposes GST invoices to the owner only', async () => {
+    const billing = new RazorpayBilling(billingEnv);
+    app = await buildApp({ store: new MemoryStore(), transcriber: fakeTranscriber, config, billing });
+    const token = await authToken(app, 'invoice@test.com');
+    const otherToken = await authToken(app, 'other@test.com');
+
+    const event = {
+      id: 'evt_pay_1',
+      created_at: Math.floor(Date.now() / 1000),
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_inv_1',
+            amount: 49900,
+            currency: 'INR',
+            status: 'captured',
+            created_at: Math.floor(Date.now() / 1000),
+            notes: { email: 'invoice@test.com' },
+          },
+        },
+      },
+    };
+    const raw = JSON.stringify(event);
+    const webhook = () =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/webhooks/razorpay',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': sign(raw),
+          'x-razorpay-event-id': 'evt_pay_1',
+        },
+        payload: raw,
+      });
+
+    expect((await webhook()).statusCode).toBe(200);
+    const dup = await webhook();
+    expect(dup.json().duplicate).toBe(true);
+
+    const list = await app.inject({
+      method: 'GET',
+      url: '/v1/billing/invoices',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().invoices).toHaveLength(1);
+    const inv = list.json().invoices[0];
+    expect(inv.paymentId).toBe('pay_inv_1');
+    expect(inv.gst.totalPaise).toBe(49900);
+    expect(inv.gst.cgstPaise + inv.gst.sgstPaise).toBe(inv.gst.gstPaise);
+    expect(inv.buyer.email).toBe('invoice@test.com');
+
+    const detail = await app.inject({
+      method: 'GET',
+      url: '/v1/billing/invoices/pay_inv_1',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().invoiceNumber).toBe(inv.invoiceNumber);
+
+    const html = await app.inject({
+      method: 'GET',
+      url: '/v1/billing/invoices/pay_inv_1?format=html',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(html.statusCode).toBe(200);
+    expect(html.headers['content-type']).toContain('text/html');
+    expect(html.body).toContain('Tax Invoice');
+
+    const forbidden = await app.inject({
+      method: 'GET',
+      url: '/v1/billing/invoices/pay_inv_1',
+      headers: { authorization: `Bearer ${otherToken}` },
+    });
+    expect(forbidden.statusCode).toBe(404);
+  });
+
+  it('passes the signed-in user id in subscribe notes', async () => {
+    let sentBody: any;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: any) => {
+        sentBody = JSON.parse(init.body);
+        return new Response(JSON.stringify({ id: 'sub_1', short_url: 'https://rzp.io/x' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      })
+    );
+    const billing = new RazorpayBilling(billingEnv);
+    app = await buildApp({ store: new MemoryStore(), transcriber: fakeTranscriber, config, billing });
+    const token = await authToken(app, 'notes@test.com');
+    const me = await app.inject({
+      method: 'GET',
+      url: '/v1/me',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/billing/subscribe',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(sentBody.notes).toEqual({ email: 'notes@test.com', userId: me.json().user.id });
   });
 });
