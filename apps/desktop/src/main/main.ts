@@ -9,6 +9,7 @@ import { getStored, getPublic, update, setToken, getToken, setEmail } from './co
 import { initUpdater, checkForUpdates, installUpdate } from './updater';
 import { initCrashReporting } from './crash';
 import type { RecordingState, RecordingOptions } from '../shared/ipc';
+import { PROTOCOL, findDeepLink } from './deeplink';
 
 let settingsWin: BrowserWindow | null = null;
 let overlayWin: BrowserWindow | null = null;
@@ -282,21 +283,75 @@ function createTray(): void {
   }
 }
 
-app.whenReady().then(() => {
-  registerIpc();
-  createSettingsWindow();
-  createOverlayWindow();
-  createTray();
-  registerHotkey();
-  initCrashReporting(getStored().telemetry);
-  initUpdater(() => settingsWin);
-  ensureAccessibility();
+function focusApp(): void {
+  if (!settingsWin) {
+    if (app.isReady()) createSettingsWindow();
+    return;
+  }
+  if (settingsWin.isMinimized()) settingsWin.restore();
+  settingsWin.show();
+  settingsWin.focus();
+}
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createSettingsWindow();
-    else settingsWin?.show();
+function handleDeepLink(url: string): void {
+  // Phase 2: deep links only open/focus the app. No token is accepted in a URL.
+  try {
+    new URL(url);
+  } catch {
+    /* ignore malformed URL */
+  }
+  focusApp();
+}
+
+function registerProtocol(): void {
+  try {
+    if ((process as any).defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [path.resolve(process.argv[1])]);
+    } else {
+      app.setAsDefaultProtocolClient(PROTOCOL);
+    }
+  } catch (err) {
+    console.warn(`[protocol] failed to register ${PROTOCOL}://`, err);
+  }
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    const url = findDeepLink(argv);
+    if (url) handleDeepLink(url);
+    else focusApp();
   });
-});
+
+  // macOS delivers protocol URLs via open-url; register before the app is ready.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    handleDeepLink(url);
+  });
+
+  app.whenReady().then(() => {
+    registerProtocol();
+    registerIpc();
+    createSettingsWindow();
+    createOverlayWindow();
+    createTray();
+    registerHotkey();
+    initCrashReporting(getStored().telemetry);
+    initUpdater(() => settingsWin);
+    ensureAccessibility();
+
+    const initialLink = findDeepLink(process.argv);
+    if (initialLink) handleDeepLink(initialLink);
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createSettingsWindow();
+      else settingsWin?.show();
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   // Keep running in the tray.

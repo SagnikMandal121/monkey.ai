@@ -11,6 +11,7 @@ import { registerAuth } from './routes/auth';
 import { registerAccount } from './routes/account';
 import { registerTranscribe } from './routes/transcribe';
 import { registerBilling } from './routes/billing';
+import { registerPortal } from './routes/portal';
 
 export interface AppOptions {
   store?: Store;
@@ -51,6 +52,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   await registerAccount(app, deps);
   await registerTranscribe(app, deps);
   await registerBilling(app, deps);
+  await registerPortal(app, deps);
 
   return app;
 }

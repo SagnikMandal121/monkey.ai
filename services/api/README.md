@@ -6,6 +6,8 @@ Fastify service that proxies transcription (Sarvam Dictate via `@monkey/core`), 
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
+| GET | `/` | — | static landing page (pricing, install, open-app deep link) |
+| GET | `/download` | — | redirect to latest release (`RELEASES_URL` or GitHub Releases) |
 | GET | `/v1/health` | — | liveness |
 | POST | `/v1/auth/device` | — | issue a device token for an email (P2; magic-link in P4) |
 | GET | `/v1/me` | Bearer | profile + entitlement + usage |

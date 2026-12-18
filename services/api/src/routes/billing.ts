@@ -25,7 +25,7 @@ function billingPage(priceInr: number, minutesIncluded: number): string {
   <div class="price">&#8377;${priceInr}<span> / month · up to ${minutesIncluded} minutes</span></div>
   <input id="email" type="email" placeholder="you@email.com"/>
   <button onclick="go()">Subscribe with Razorpay</button>
-  <div class="muted">Secure checkout via Razorpay. Cancel anytime.</div>
+  <div class="muted">Secure checkout via Razorpay. Cancel anytime. <a href="/" style="color:#fda4af;text-decoration:none">&larr; monkey.ai</a></div>
 </div>
 <script>
 async function go(){
