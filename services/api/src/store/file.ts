@@ -93,6 +93,7 @@ function toSerializable(state: State) {
  * replaced with an empty state rather than crashing the service.
  */
 export class FileStore implements Store {
+  readonly kind = 'file';
   private state: State;
   private readonly filePath: string;
 

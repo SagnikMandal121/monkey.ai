@@ -29,6 +29,8 @@ export interface Subscription {
 }
 
 export interface Store {
+  /** Backend identifier for health/metrics (e.g. "file" | "memory"). */
+  readonly kind?: string;
   upsertUserByEmail(email: string): Promise<User>;
   getUser(id: string): Promise<User | undefined>;
   createDevice(userId: string, name: string): Promise<Device>;

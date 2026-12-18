@@ -8,7 +8,8 @@ Fastify service that proxies transcription (Sarvam Dictate via `@monkey/core`), 
 |---|---|---|---|
 | GET | `/` | — | static landing page (pricing, install, open-app deep link) |
 | GET | `/download` | — | redirect to latest release (`RELEASES_URL` or GitHub Releases) |
-| GET | `/v1/health` | — | liveness |
+| GET | `/v1/health` | — | liveness + storage/provider/billing detail |
+| GET | `/v1/metrics` | — | in-process request, error, provider and latency metrics |
 | POST | `/v1/auth/device` | — | issue a device token for an email (P2; magic-link in P4) |
 | GET | `/v1/me` | Bearer | profile + entitlement + usage |
 | GET | `/v1/usage` | Bearer | current-period minutes used/included |
@@ -27,7 +28,9 @@ npm run dev:api                 # tsx watch, file-backed store (DATA_PATH)
 npm run build && node services/api/dist/server.js
 ```
 
-Env: `PORT`, `HOST`, `JWT_SECRET` (required in production), `FREE_MINUTES`, `MAX_AUDIO_BYTES`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `TOKEN_TTL_SECONDS`, `DATA_PATH`.
+Env: `PORT`, `HOST`, `JWT_SECRET` (required in production), `FREE_MINUTES`, `MAX_AUDIO_BYTES`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `TOKEN_TTL_SECONDS`, `DATA_PATH`, `CORS_ORIGINS`, `RELEASES_URL`. In production, boot fails fast if `JWT_SECRET` or the provider key is missing.
+
+Deploy templates live at repo root: `Dockerfile`, `.dockerignore`, `fly.toml`, `render.yaml`, `.env.production.example`.
 
 ## Tests
 

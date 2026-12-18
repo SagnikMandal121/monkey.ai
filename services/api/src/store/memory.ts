@@ -3,6 +3,7 @@ import type { Device, Store, Subscription, UsageEvent, User } from './types';
 
 /** In-memory store for tests and local dev. Swap for Postgres in production. */
 export class MemoryStore implements Store {
+  readonly kind = 'memory';
   private users = new Map<string, User>();
   private emailIndex = new Map<string, string>();
   private devices = new Map<string, Device>();

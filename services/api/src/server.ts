@@ -57,6 +57,30 @@ async function main(): Promise<void> {
   const config = getApiConfig();
   // State persists to config.dataPath (FileStore). Postgres is the later step.
   const app = await buildApp({ config });
+
+  const shutdown = async (signal: string): Promise<void> => {
+    // eslint-disable-next-line no-console
+    console.log(`monkey-api: ${signal} received, shutting down`);
+    try {
+      await app.close();
+      process.exit(0);
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('shutdown error', err);
+      process.exit(1);
+    }
+  };
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
+  process.once('SIGINT', () => void shutdown('SIGINT'));
+  process.on('unhandledRejection', (reason) => {
+    // eslint-disable-next-line no-console
+    console.error('unhandledRejection', reason);
+  });
+  process.on('uncaughtException', (err) => {
+    // eslint-disable-next-line no-console
+    console.error('uncaughtException', err);
+  });
+
   await app.listen({ port: config.port, host: config.host });
   // eslint-disable-next-line no-console
   console.log(`monkey-api listening on http://${config.host}:${config.port}`);

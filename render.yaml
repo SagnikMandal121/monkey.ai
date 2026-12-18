@@ -1,0 +1,36 @@
+# Render.com blueprint template. Secrets marked sync:false are set in the dashboard.
+services:
+  - type: web
+    name: monkey-ai-api
+    runtime: docker
+    plan: starter
+    healthCheckPath: /v1/health
+    disk:
+      name: monkey-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8080"
+      - key: DATA_PATH
+        value: /data/state.json
+      - key: JWT_SECRET
+        sync: false
+      - key: ASR_PROVIDER
+        value: sarvam-dictate
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_PLAN_ID
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: RELEASES_URL
+        sync: false

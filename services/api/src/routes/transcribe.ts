@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { authenticate } from '../auth/middleware';
 import { rateLimit } from '../rate-limit';
 import { badRequest, quotaExceeded } from '../errors';
+import { logEvent } from '../observability/logger';
 import type { Deps } from './deps';
 
 function startOfMonth(now = new Date()): Date {
@@ -13,7 +14,7 @@ function startOfMonth(now = new Date()): Date {
 }
 
 export async function registerTranscribe(app: FastifyInstance, deps: Deps): Promise<void> {
-  const { store, transcriber, config } = deps;
+  const { store, transcriber, config, metrics } = deps;
 
   app.post(
     '/v1/transcribe',
@@ -45,6 +46,7 @@ export async function registerTranscribe(app: FastifyInstance, deps: Deps): Prom
 
       const tmp = path.join(os.tmpdir(), `monkey-${randomUUID()}.wav`);
       fs.writeFileSync(tmp, audioBuf);
+      const started = process.hrtime.bigint();
       let result;
       try {
         result = await transcriber(tmp, {
@@ -54,6 +56,9 @@ export async function registerTranscribe(app: FastifyInstance, deps: Deps): Prom
           instruction: fields.instruction,
           languageCode: fields.language_code,
         });
+      } catch (err) {
+        metrics.recordProviderFailure();
+        throw err;
       } finally {
         try {
           fs.unlinkSync(tmp);
@@ -62,14 +67,24 @@ export async function registerTranscribe(app: FastifyInstance, deps: Deps): Prom
         }
       }
 
+      const provider = result.usage?.provider ?? 'unknown';
+      if ((result.usage as any)?.degraded === true) metrics.recordProviderDegraded();
+
       let seconds = result.usage?.audio_duration_s;
       if (seconds == null) {
         const core = await import('@monkey/core');
         seconds = core.wavDurationSeconds(audioBuf) ?? 0;
       }
 
-      const provider = result.usage?.provider ?? 'unknown';
       await store.recordUsage(auth.userId, seconds, provider);
+
+      const transcribeMs = Number(process.hrtime.bigint() - started) / 1e6;
+      logEvent('transcribe', {
+        requestId: (req as any).requestId,
+        provider,
+        transcribeMs: Number(transcribeMs.toFixed(1)),
+        audioSeconds: Number(Number(seconds).toFixed(2)),
+      });
 
       return {
         raw: result.raw,

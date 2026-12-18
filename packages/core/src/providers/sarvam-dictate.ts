@@ -103,6 +103,10 @@ export async function dictate(
     text: (data.text || '').trim(),
     transcript: (data.transcript || '').trim(),
     raw: data,
-    usage: { ...(data.usage || {}), provider: 'sarvam-dictate' },
+    usage: {
+      ...(data.usage || {}),
+      provider: 'sarvam-dictate',
+      degraded: data.degraded === true,
+    },
   };
 }
