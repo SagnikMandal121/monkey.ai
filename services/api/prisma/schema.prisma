@@ -1,5 +1,5 @@
-// Data model for the production Postgres store (P2 documents it; wire-up in P4).
-// The in-memory store mirrors these entities for tests/dev.
+// Data model for the production Postgres store (PrismaStore in src/store/postgres.ts).
+// The in-memory and file stores mirror these entities for tests/dev.
 
 generator client {
   provider = "prisma-client-js"
@@ -44,12 +44,23 @@ model UsageEvent {
 }
 
 model Subscription {
-  userId             String   @id
-  plan               String   @default("free")
-  status             String   @default("active")
-  minutesIncluded    Int      @default(60)
-  currentPeriodStart DateTime @default(now())
-  currentPeriodEnd   DateTime
+  userId                 String   @id
+  plan                   String   @default("free")
+  status                 String   @default("active")
+  minutesIncluded        Int      @default(60)
+  razorpaySubscriptionId String?  @unique
+  currentPeriodStart     DateTime @default(now())
+  currentPeriodEnd       DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RevokedDevice {
+  deviceId  String   @id
+  createdAt DateTime @default(now())
+}
+
+model ProcessedEvent {
+  eventId   String   @id
+  createdAt DateTime @default(now())
 }

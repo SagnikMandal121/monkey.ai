@@ -1,5 +1,6 @@
 # Fly.io deploy template. Replace `app` with your Fly app name.
-# Set secrets with: fly secrets set JWT_SECRET=... SARVAM_API_KEY=... (etc.)
+# Set secrets with: fly secrets set JWT_SECRET=... SARVAM_API_KEY=... DATABASE_URL=...
+# DATABASE_URL selects PrismaStore (Postgres); set STORE_BACKEND=file to use the /data JSON file store instead.
 app = "monkey-ai-api"
 primary_region = "bom"
 

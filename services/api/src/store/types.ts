@@ -45,4 +45,6 @@ export interface Store {
   isDeviceRevoked(deviceId: string): Promise<boolean>;
   hasProcessedEvent(eventId: string): Promise<boolean>;
   markEventProcessed(eventId: string): Promise<void>;
+  /** Release backend resources (e.g. Prisma connection pool). */
+  close?(): Promise<void>;
 }

@@ -4,6 +4,7 @@ import multipart from '@fastify/multipart';
 import { getApiConfig, type ApiConfig } from './config';
 import { registerErrorHandler } from './errors';
 import { FileStore } from './store/file';
+import { PrismaStore } from './store/postgres';
 import type { Store } from './store/types';
 import { coreTranscriber, type Transcriber } from './transcriber';
 import { RazorpayBilling, getBillingEnv, type BillingService } from './billing/razorpay';
@@ -26,14 +27,28 @@ export interface AppOptions {
   metrics?: Metrics;
 }
 
+function createStore(config: ApiConfig): Store {
+  const backend = config.storeBackend ?? (config.databaseUrl ? 'postgres' : 'file');
+  if (backend === 'postgres') {
+    if (!config.databaseUrl) {
+      throw new Error('storeBackend=postgres requires DATABASE_URL.');
+    }
+    return new PrismaStore();
+  }
+  return new FileStore(config.dataPath);
+}
+
 export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> {
   const config = opts.config ?? getApiConfig();
-  const store = opts.store ?? new FileStore(config.dataPath);
+  const store = opts.store ?? createStore(config);
   const transcriber = opts.transcriber ?? coreTranscriber;
   const billing = opts.billing ?? new RazorpayBilling(getBillingEnv());
   const metrics = opts.metrics ?? new Metrics();
 
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
+  app.addHook('onClose', async () => {
+    await store.close?.();
+  });
 
   // Request id + latency capture.
   app.addHook('onRequest', async (req, reply) => {

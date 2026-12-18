@@ -55,7 +55,7 @@ async function main(): Promise<void> {
   loadEnv();
   sweepStaleTempAudio();
   const config = getApiConfig();
-  // State persists to config.dataPath (FileStore). Postgres is the later step.
+  // Store backend: PrismaStore (Postgres) when DATABASE_URL is set, else FileStore at config.dataPath.
   const app = await buildApp({ config });
 
   const shutdown = async (signal: string): Promise<void> => {

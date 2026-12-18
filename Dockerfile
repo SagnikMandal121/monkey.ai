@@ -15,6 +15,8 @@ COPY services ./services
 RUN npm ci
 RUN npm run build:core && npm run build:api
 RUN npm prune --omit=dev
+# Ensure the generated Prisma client survives prune.
+RUN npx prisma generate --schema services/api/prisma/schema.prisma
 
 FROM node:20-alpine AS runtime
 WORKDIR /app
@@ -26,7 +28,8 @@ COPY --from=build /app/packages/core/package.json ./packages/core/package.json
 COPY --from=build /app/packages/core/dist ./packages/core/dist
 COPY --from=build /app/services/api/package.json ./services/api/package.json
 COPY --from=build /app/services/api/dist ./services/api/dist
+COPY --from=build /app/services/api/prisma ./services/api/prisma
 
 EXPOSE 8080
 VOLUME ["/data"]
-CMD ["node", "services/api/dist/server.js"]
+CMD ["sh", "-c", "if [ -n \"$DATABASE_URL\" ] && [ \"$STORE_BACKEND\" != \"file\" ]; then npx prisma migrate deploy --schema services/api/prisma/schema.prisma; fi && node services/api/dist/server.js"]

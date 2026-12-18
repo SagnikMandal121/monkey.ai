@@ -25,12 +25,92 @@ describe('production env validation', () => {
         NODE_ENV: 'production',
         JWT_SECRET: 'x',
         SARVAM_API_KEY: 'k',
+        DATABASE_URL: 'postgresql://example/db',
+      } as any)
+    ).not.toThrow();
+  });
+
+  it('requires DATABASE_URL in production unless STORE_BACKEND=file', () => {
+    expect(() =>
+      assertProductionEnv({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'x',
+        SARVAM_API_KEY: 'k',
+      } as any)
+    ).toThrow(/DATABASE_URL/);
+    expect(() =>
+      assertProductionEnv({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'x',
+        SARVAM_API_KEY: 'k',
+        STORE_BACKEND: 'file',
       } as any)
     ).not.toThrow();
   });
 
   it('does nothing outside production', () => {
     expect(() => assertProductionEnv({ NODE_ENV: 'development' } as any)).not.toThrow();
+  });
+});
+
+describe('store backend selection', () => {
+  it('selects postgres when DATABASE_URL is set', () => {
+    const prevDb = process.env.DATABASE_URL;
+    const prevBackend = process.env.STORE_BACKEND;
+    process.env.DATABASE_URL = 'postgresql://example/db';
+    delete process.env.STORE_BACKEND;
+    try {
+      const config = getApiConfig();
+      expect(config.storeBackend).toBe('postgres');
+      expect(config.databaseUrl).toBe('postgresql://example/db');
+    } finally {
+      if (prevDb === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDb;
+      if (prevBackend === undefined) delete process.env.STORE_BACKEND;
+      else process.env.STORE_BACKEND = prevBackend;
+    }
+  });
+
+  it('defaults to file when no DATABASE_URL is set', () => {
+    const prevDb = process.env.DATABASE_URL;
+    const prevBackend = process.env.STORE_BACKEND;
+    delete process.env.DATABASE_URL;
+    delete process.env.STORE_BACKEND;
+    try {
+      expect(getApiConfig().storeBackend).toBe('file');
+    } finally {
+      if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
+      if (prevBackend !== undefined) process.env.STORE_BACKEND = prevBackend;
+    }
+  });
+
+  it('respects an explicit STORE_BACKEND=file even when DATABASE_URL is set', () => {
+    const prevDb = process.env.DATABASE_URL;
+    const prevBackend = process.env.STORE_BACKEND;
+    process.env.DATABASE_URL = 'postgresql://example/db';
+    process.env.STORE_BACKEND = 'file';
+    try {
+      expect(getApiConfig().storeBackend).toBe('file');
+    } finally {
+      if (prevDb === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDb;
+      if (prevBackend === undefined) delete process.env.STORE_BACKEND;
+      else process.env.STORE_BACKEND = prevBackend;
+    }
+  });
+
+  it('throws when STORE_BACKEND=postgres without DATABASE_URL', () => {
+    const prevDb = process.env.DATABASE_URL;
+    const prevBackend = process.env.STORE_BACKEND;
+    delete process.env.DATABASE_URL;
+    process.env.STORE_BACKEND = 'postgres';
+    try {
+      expect(() => getApiConfig()).toThrow(/DATABASE_URL/);
+    } finally {
+      if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
+      if (prevBackend !== undefined) process.env.STORE_BACKEND = prevBackend;
+      else delete process.env.STORE_BACKEND;
+    }
   });
 });
 
