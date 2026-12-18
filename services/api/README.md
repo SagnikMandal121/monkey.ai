@@ -20,12 +20,12 @@ Error contract: `{ "error": { "code", "message", "details?" } }`.
 
 ```bash
 npm install                     # from repo root
-npm run dev:api                 # tsx watch, in-memory store
+npm run dev:api                 # tsx watch, file-backed store (DATA_PATH)
 # or
 npm run build && node services/api/dist/server.js
 ```
 
-Env: `PORT`, `HOST`, `JWT_SECRET` (required in production), `FREE_MINUTES`, `MAX_AUDIO_BYTES`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `TOKEN_TTL_SECONDS`.
+Env: `PORT`, `HOST`, `JWT_SECRET` (required in production), `FREE_MINUTES`, `MAX_AUDIO_BYTES`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `TOKEN_TTL_SECONDS`, `DATA_PATH`.
 
 ## Tests
 
@@ -35,4 +35,4 @@ npm test        # from repo root — runs app.test.ts + token.test.ts via app.in
 
 ## Storage
 
-P2 runs on an in-memory `Store` (tests/dev). The production Postgres model is in `prisma/schema.prisma`; implement a `Store` backed by Prisma and pass it into `buildApp({ store })` in P4 alongside billing.
+The API persists state to a JSON file through `FileStore` at `DATA_PATH` (default `./data/state.json`), written atomically (temp file + rename). Users, devices, usage events, and subscriptions survive restarts; a missing file starts empty and a corrupt file is moved to `.corrupt-<ts>` and replaced. The in-memory `MemoryStore` remains for tests. The production Postgres model is in `prisma/schema.prisma`; wiring a Prisma-backed `Store` is the later external-database step.

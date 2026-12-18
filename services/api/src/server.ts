@@ -1,8 +1,8 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { buildApp } from './app';
 import { getApiConfig } from './config';
-import { MemoryStore } from './store/memory';
 
 // Minimal .env loader (no dependency) so `npm run dev:api` picks up repo-root config.
 function loadEnv(): void {
@@ -22,12 +22,41 @@ function loadEnv(): void {
   }
 }
 
-// P2 uses the in-memory store by default. Production swaps in a Postgres-backed
-// Store (see prisma/schema.prisma) by passing `store` into buildApp.
+const STALE_TEMP_MS = 60 * 60 * 1000;
+
+/** Remove leftover temp audio files (e.g. from a crash) older than an hour. */
+function sweepStaleTempAudio(): void {
+  const dir = os.tmpdir();
+  let removed = 0;
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^monkey-.*\.wav$/.test(name)) continue;
+      const p = path.join(dir, name);
+      try {
+        const st = fs.statSync(p);
+        if (Date.now() - st.mtimeMs > STALE_TEMP_MS) {
+          fs.unlinkSync(p);
+          removed++;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  if (removed > 0) {
+    // eslint-disable-next-line no-console
+    console.log(`monkey-api: swept ${removed} stale temp audio file(s)`);
+  }
+}
+
 async function main(): Promise<void> {
   loadEnv();
+  sweepStaleTempAudio();
   const config = getApiConfig();
-  const app = await buildApp({ config, store: new MemoryStore() });
+  // State persists to config.dataPath (FileStore). Postgres is the later step.
+  const app = await buildApp({ config });
   await app.listen({ port: config.port, host: config.host });
   // eslint-disable-next-line no-console
   console.log(`monkey-api listening on http://${config.host}:${config.port}`);

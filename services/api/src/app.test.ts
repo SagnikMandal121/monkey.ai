@@ -14,6 +14,7 @@ const baseConfig: ApiConfig = {
   rateLimitWindowMs: 60_000,
   rateLimitMax: 1000,
   tokenTtlSeconds: 3600,
+  dataPath: 'test-data/state.json',
 };
 
 const fakeTranscriber: Transcriber = async () => ({

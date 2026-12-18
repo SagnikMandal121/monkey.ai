@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 export interface ApiConfig {
   port: number;
   host: string;
@@ -7,6 +9,7 @@ export interface ApiConfig {
   rateLimitWindowMs: number;
   rateLimitMax: number;
   tokenTtlSeconds: number;
+  dataPath: string;
 }
 
 function num(name: string, def: number): number {
@@ -28,5 +31,8 @@ export function getApiConfig(): ApiConfig {
     rateLimitWindowMs: num('RATE_LIMIT_WINDOW_MS', 60_000),
     rateLimitMax: num('RATE_LIMIT_MAX', 120),
     tokenTtlSeconds: num('TOKEN_TTL_SECONDS', 60 * 60 * 24 * 30),
+    dataPath: path.resolve(
+      process.env.DATA_PATH || path.join(process.cwd(), 'data', 'state.json')
+    ),
   };
 }

@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { getApiConfig, type ApiConfig } from './config';
 import { registerErrorHandler } from './errors';
-import { MemoryStore } from './store/memory';
+import { FileStore } from './store/file';
 import type { Store } from './store/types';
 import { coreTranscriber, type Transcriber } from './transcriber';
 import { RazorpayBilling, getBillingEnv, type BillingService } from './billing/razorpay';
@@ -21,7 +21,7 @@ export interface AppOptions {
 
 export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> {
   const config = opts.config ?? getApiConfig();
-  const store = opts.store ?? new MemoryStore();
+  const store = opts.store ?? new FileStore(config.dataPath);
   const transcriber = opts.transcriber ?? coreTranscriber;
   const billing = opts.billing ?? new RazorpayBilling(getBillingEnv());
 
