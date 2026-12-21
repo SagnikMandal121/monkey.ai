@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { BillingEnv } from './billing/razorpay';
+import { isGstRegistered } from './billing/invoice';
 
 export type StoreBackend = 'file' | 'postgres';
 
@@ -60,6 +61,10 @@ export function assertProductionEnv(env: NodeJS.ProcessEnv = process.env): void 
     if (!env.RAZORPAY_KEY_SECRET) missing.push('RAZORPAY_KEY_SECRET');
     if (!env.RAZORPAY_PLAN_ID) missing.push('RAZORPAY_PLAN_ID');
     if (!env.RAZORPAY_WEBHOOK_SECRET) missing.push('RAZORPAY_WEBHOOK_SECRET');
+  }
+  if (isGstRegistered(env)) {
+    if (!env.GSTIN) missing.push('GSTIN');
+    if (!env.SELLER_STATE_CODE) missing.push('SELLER_STATE_CODE');
   }
   if (missing.length) {
     throw new Error(`Missing required production environment variables: ${missing.join(', ')}.`);

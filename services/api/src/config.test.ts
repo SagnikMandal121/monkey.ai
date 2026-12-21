@@ -30,6 +30,8 @@ describe('production env validation', () => {
         RAZORPAY_KEY_SECRET: 'secret',
         RAZORPAY_PLAN_ID: 'plan_live',
         RAZORPAY_WEBHOOK_SECRET: 'whsec',
+        GSTIN: '29ABCDE1234F1Z5',
+        SELLER_STATE_CODE: '29',
       } as any)
     ).not.toThrow();
   });
@@ -50,6 +52,34 @@ describe('production env validation', () => {
         SARVAM_API_KEY: 'k',
         DATABASE_URL: 'postgresql://example/db',
         BILLING_ENABLED: 'false',
+        GST_REGISTERED: 'false',
+      } as any)
+    ).not.toThrow();
+  });
+
+  it('requires GSTIN and seller state code in production only when GST is registered', () => {
+    const base = {
+      NODE_ENV: 'production',
+      JWT_SECRET: 'x',
+      SARVAM_API_KEY: 'k',
+      DATABASE_URL: 'postgresql://example/db',
+      RAZORPAY_KEY_ID: 'rzp_live',
+      RAZORPAY_KEY_SECRET: 'secret',
+      RAZORPAY_PLAN_ID: 'plan_live',
+      RAZORPAY_WEBHOOK_SECRET: 'whsec',
+    };
+    expect(() => assertProductionEnv(base as any)).toThrow(/GSTIN/);
+    expect(() =>
+      assertProductionEnv({ ...base, GSTIN: '29ABCDE1234F1Z5' } as any)
+    ).toThrow(/SELLER_STATE_CODE/);
+    expect(() =>
+      assertProductionEnv({ ...base, GST_REGISTERED: 'false' } as any)
+    ).not.toThrow();
+    expect(() =>
+      assertProductionEnv({
+        ...base,
+        GSTIN: '29ABCDE1234F1Z5',
+        SELLER_STATE_CODE: '29',
       } as any)
     ).not.toThrow();
   });
@@ -61,6 +91,7 @@ describe('production env validation', () => {
         JWT_SECRET: 'x',
         SARVAM_API_KEY: 'k',
         BILLING_ENABLED: 'false',
+        GST_REGISTERED: 'false',
       } as any)
     ).toThrow(/DATABASE_URL/);
     expect(() =>
@@ -69,6 +100,7 @@ describe('production env validation', () => {
         JWT_SECRET: 'x',
         SARVAM_API_KEY: 'k',
         BILLING_ENABLED: 'false',
+        GST_REGISTERED: 'false',
         STORE_BACKEND: 'file',
       } as any)
     ).not.toThrow();

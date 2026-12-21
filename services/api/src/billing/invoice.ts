@@ -18,18 +18,30 @@ export interface GstBreakdown {
   totalPaise: number;
 }
 
+export type InvoiceDocumentType = 'tax-invoice' | 'invoice';
+
 export interface Invoice {
   invoiceNumber: string;
+  documentType: InvoiceDocumentType;
+  title: string;
+  gstRegistered: boolean;
   issuedAt: string;
   paymentId: string;
   currency: string;
   description: string;
   seller: SellerDetails;
   buyer: { userId: string; email?: string };
-  gst: GstBreakdown;
+  amountPaise: number;
+  gst?: GstBreakdown;
 }
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** GST invoices are the default; set GST_REGISTERED=false for plain commercial invoices. */
+export function isGstRegistered(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = String(env.GST_REGISTERED ?? '').trim().toLowerCase();
+  return !(raw === 'false' || raw === '0' || raw === 'no' || raw === 'off');
+}
 
 export function getSellerDetails(env: NodeJS.ProcessEnv = process.env): SellerDetails {
   const stateCode = env.SELLER_STATE_CODE || '';
@@ -91,6 +103,27 @@ export function buildInvoice(
   buyer: { userId: string; email?: string },
   env: NodeJS.ProcessEnv = process.env
 ): Invoice {
+  const registered = isGstRegistered(env);
+  const base = {
+    invoiceNumber: formatInvoiceNumber(payment.id, payment.createdAt),
+    issuedAt: payment.createdAt.toISOString(),
+    paymentId: payment.id,
+    currency: payment.currency || 'INR',
+    description: 'monkey.ai Pro — monthly subscription',
+    buyer,
+  };
+  if (!registered) {
+    const seller = getSellerDetails(env);
+    return {
+      ...base,
+      documentType: 'invoice',
+      title: 'Invoice',
+      gstRegistered: false,
+      seller: { ...seller, gstin: '', stateCode: '', placeOfSupplyStateCode: '' },
+      amountPaise: Math.max(0, Math.round(payment.amountPaise)),
+    };
+  }
+
   const seller = getSellerDetails(env);
   const ratePercent = getGstRatePercent(env);
   const interState = !!(
@@ -98,15 +131,15 @@ export function buildInvoice(
     seller.placeOfSupplyStateCode &&
     seller.stateCode !== seller.placeOfSupplyStateCode
   );
+  const gst = computeGstInclusive(payment.amountPaise, ratePercent, interState);
   return {
-    invoiceNumber: formatInvoiceNumber(payment.id, payment.createdAt),
-    issuedAt: payment.createdAt.toISOString(),
-    paymentId: payment.id,
-    currency: payment.currency || 'INR',
-    description: 'monkey.ai Pro — monthly subscription',
+    ...base,
+    documentType: 'tax-invoice',
+    title: 'Tax Invoice',
+    gstRegistered: true,
     seller,
-    buyer,
-    gst: computeGstInclusive(payment.amountPaise, ratePercent, interState),
+    amountPaise: gst.totalPaise,
+    gst,
   };
 }
 
@@ -124,12 +157,19 @@ function inr(paise: number): string {
 
 export function renderInvoiceHtml(invoice: Invoice): string {
   const { seller, buyer, gst } = invoice;
-  const taxRows = gst.igstPaise
-    ? `<tr><td>IGST (${esc(gst.ratePercent)}%)</td><td>${inr(gst.igstPaise)}</td></tr>`
-    : `<tr><td>CGST (${esc(gst.ratePercent / 2)}%)</td><td>${inr(gst.cgstPaise)}</td></tr>
-       <tr><td>SGST (${esc(gst.ratePercent / 2)}%)</td><td>${inr(gst.sgstPaise)}</td></tr>`;
+  const gstinLine = invoice.gstRegistered
+    ? `<div class="muted">${seller.gstin ? `GSTIN: ${esc(seller.gstin)}` : 'GSTIN: not configured'}</div>`
+    : '';
+  const itemAmount = gst ? gst.taxableValuePaise : invoice.amountPaise;
+  const taxRows = !gst
+    ? ''
+    : gst.igstPaise
+      ? `<tr><td>IGST (${esc(gst.ratePercent)}%)</td><td>${inr(gst.igstPaise)}</td></tr>`
+      : `<tr><td>CGST (${esc(gst.ratePercent / 2)}%)</td><td>${inr(gst.cgstPaise)}</td></tr>
+         <tr><td>SGST (${esc(gst.ratePercent / 2)}%)</td><td>${inr(gst.sgstPaise)}</td></tr>`;
+  const totalLabel = gst ? 'Total (inclusive of GST)' : 'Total';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/>
-<title>Invoice ${esc(invoice.invoiceNumber)}</title>
+<title>${esc(invoice.title)} ${esc(invoice.invoiceNumber)}</title>
 <style>
   body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:32px;color:#18181b;background:#fff}
   .wrap{max-width:760px;margin:0 auto} h1{font-size:22px;margin:0 0 4px}
@@ -139,12 +179,12 @@ export function renderInvoiceHtml(invoice: Invoice): string {
   td:last-child,th:last-child{text-align:right}
   .total{font-weight:700;font-size:15px}
 </style></head><body><div class="wrap">
-  <h1>Tax Invoice</h1>
+  <h1>${esc(invoice.title)}</h1>
   <div class="muted">Invoice ${esc(invoice.invoiceNumber)} &middot; Issued ${esc(invoice.issuedAt.slice(0, 10))}</div>
   <div class="meta">
     <div><strong>${esc(seller.name)}</strong></div>
     ${seller.address ? `<div class="muted">${esc(seller.address)}</div>` : ''}
-    <div class="muted">${seller.gstin ? `GSTIN: ${esc(seller.gstin)}` : 'GSTIN: not configured'}</div>
+    ${gstinLine}
   </div>
   <div class="meta">
     <div><strong>Billed to</strong></div>
@@ -154,13 +194,13 @@ export function renderInvoiceHtml(invoice: Invoice): string {
   <table>
     <thead><tr><th>Description</th><th>Amount</th></tr></thead>
     <tbody>
-      <tr><td>${esc(invoice.description)}</td><td>${inr(gst.taxableValuePaise)}</td></tr>
+      <tr><td>${esc(invoice.description)}</td><td>${inr(itemAmount)}</td></tr>
     </tbody>
   </table>
   <table>
     <tbody>
       ${taxRows}
-      <tr class="total"><td>Total (inclusive of GST)</td><td>${inr(gst.totalPaise)}</td></tr>
+      <tr class="total"><td>${totalLabel}</td><td>${inr(gst ? gst.totalPaise : invoice.amountPaise)}</td></tr>
     </tbody>
   </table>
   <p class="muted">Payment reference: ${esc(invoice.paymentId)} &middot; Currency: ${esc(invoice.currency)}</p>

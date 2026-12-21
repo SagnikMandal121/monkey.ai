@@ -4,6 +4,7 @@ import {
   computeGstInclusive,
   financialYearLabel,
   formatInvoiceNumber,
+  isGstRegistered,
   renderInvoiceHtml,
 } from './invoice';
 import type { Payment } from '../store/types';
@@ -70,8 +71,10 @@ describe('buildInvoice / renderInvoiceHtml', () => {
     const invoice = buildInvoice(payment, { userId: 'user_1', email: 'buyer@test.com' }, sellerEnv);
     expect(invoice.invoiceNumber).toBe('MAI/26-27/CDEF123456');
     expect(invoice.seller.gstin).toBe('29ABCDE1234F1Z5');
-    expect(invoice.gst.totalPaise).toBe(49900);
-    expect(invoice.gst.cgstPaise).toBe(3806);
+    expect(invoice.documentType).toBe('tax-invoice');
+    expect(invoice.title).toBe('Tax Invoice');
+    expect(invoice.gst?.totalPaise).toBe(49900);
+    expect(invoice.gst?.cgstPaise).toBe(3806);
   });
 
   it('renders printable HTML and escapes user input', () => {
@@ -86,5 +89,59 @@ describe('buildInvoice / renderInvoiceHtml', () => {
     expect(html).toContain('29ABCDE1234F1Z5');
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;');
+  });
+});
+
+describe('non-GST invoices (GST_REGISTERED=false)', () => {
+  it('parses the GST_REGISTERED flag', () => {
+    expect(isGstRegistered({} as NodeJS.ProcessEnv)).toBe(true);
+    expect(isGstRegistered({ GST_REGISTERED: 'true' } as NodeJS.ProcessEnv)).toBe(true);
+    expect(isGstRegistered({ GST_REGISTERED: 'false' } as NodeJS.ProcessEnv)).toBe(false);
+    expect(isGstRegistered({ GST_REGISTERED: 'FALSE' } as NodeJS.ProcessEnv)).toBe(false);
+    expect(isGstRegistered({ GST_REGISTERED: '0' } as NodeJS.ProcessEnv)).toBe(false);
+    expect(isGstRegistered({ GST_REGISTERED: 'no' } as NodeJS.ProcessEnv)).toBe(false);
+  });
+
+  it('builds a plain commercial invoice without GSTIN or GST calculation', () => {
+    const env = { ...sellerEnv, GST_REGISTERED: 'false' } as unknown as NodeJS.ProcessEnv;
+    const invoice = buildInvoice(payment, { userId: 'user_1', email: 'buyer@test.com' }, env);
+    expect(invoice.documentType).toBe('invoice');
+    expect(invoice.title).toBe('Invoice');
+    expect(invoice.gstRegistered).toBe(false);
+    expect(invoice.gst).toBeUndefined();
+    expect(invoice.seller.gstin).toBe('');
+    expect(invoice.seller.stateCode).toBe('');
+    expect(invoice.amountPaise).toBe(49900);
+  });
+
+  it('does not require GSTIN or state codes when disabled', () => {
+    const invoice = buildInvoice(
+      payment,
+      { userId: 'user_1' },
+      { GST_REGISTERED: 'false' } as unknown as NodeJS.ProcessEnv
+    );
+    expect(invoice.gst).toBeUndefined();
+    expect(invoice.seller.gstin).toBe('');
+    const html = renderInvoiceHtml(invoice);
+    expect(html).toContain('<h1>Invoice</h1>');
+    expect(html).not.toContain('Tax Invoice');
+    expect(html).not.toContain('GSTIN');
+    expect(html).not.toContain('GST');
+  });
+
+  it('renders a total without any CGST/SGST/IGST rows', () => {
+    const env = { ...sellerEnv, GST_REGISTERED: 'false' } as unknown as NodeJS.ProcessEnv;
+    const html = renderInvoiceHtml(
+      buildInvoice(payment, { userId: 'user_1', email: 'buyer@test.com' }, env)
+    );
+    expect(html).toContain('<h1>Invoice</h1>');
+    expect(html).toContain('Rs. 499.00');
+    expect(html).toContain('monkey.ai Pro');
+    expect(html).not.toContain('Tax Invoice');
+    expect(html).not.toContain('GSTIN');
+    expect(html).not.toContain('CGST');
+    expect(html).not.toContain('SGST');
+    expect(html).not.toContain('IGST');
+    expect(html).not.toContain('GST');
   });
 });
